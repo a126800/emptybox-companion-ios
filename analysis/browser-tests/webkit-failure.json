@@ -1,0 +1,11 @@
+{
+  "error": "The expression evaluated to a falsy value:\n\n  assert.ok(r.input.y>=50)\n",
+  "errors": [],
+  "state": {
+    "active": [
+      "screen-chat"
+    ],
+    "error": "",
+    "toast": "已加入 1 张"
+  }
+}

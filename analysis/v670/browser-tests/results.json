@@ -1,0 +1,110 @@
+{
+  "cases": [
+    {
+      "name": "chromium:boot-shared-state",
+      "status": "PASS"
+    },
+    {
+      "name": "chromium:three-enhanced-chats-offline",
+      "status": "PASS",
+      "detail": "Native local-engine routing fixture; old engine separately regression-tested"
+    },
+    {
+      "name": "chromium:canonical-round-trip-preserves-legacy",
+      "status": "PASS"
+    },
+    {
+      "name": "chromium:outfits-background-and-memory",
+      "status": "PASS"
+    },
+    {
+      "name": "chromium:30-real-bgm-tracks",
+      "status": "PASS",
+      "detail": {
+        "src": "http://127.0.0.1:42876/Companion/bgm/01_infer.mp3",
+        "duration": 137.784
+      }
+    },
+    {
+      "name": "chromium:dates-all-three-and-return",
+      "status": "PASS"
+    },
+    {
+      "name": "chromium:moments-feature-removed",
+      "status": "PASS",
+      "detail": "朋友圈入口已移除"
+    },
+    {
+      "name": "chromium:group-targeting-offline",
+      "status": "PASS"
+    },
+    {
+      "name": "chromium:network-protocol-and-401-fixtures",
+      "status": "PASS",
+      "detail": "Fixtures only, not provider verification"
+    },
+    {
+      "name": "chromium:single-settings-entry-from-companion",
+      "status": "PASS",
+      "detail": "Companion settings button uses the single legacy settings page on iOS"
+    },
+    {
+      "name": "chromium:profile-and-settings-unified",
+      "status": "PASS"
+    },
+    {
+      "name": "chromium:avatar-upload-shared-profile",
+      "status": "PASS"
+    },
+    {
+      "name": "chromium:image-message-payload",
+      "status": "PASS",
+      "detail": "Real image file, model response fixture only"
+    },
+    {
+      "name": "chromium:call-permission-denial",
+      "status": "PASS",
+      "detail": "Native microphone denial fixture; not a real voice call"
+    },
+    {
+      "name": "chromium:notification-permission-fixture",
+      "status": "PASS",
+      "detail": "Permission denied and scheduling rejected in native protocol fixture"
+    },
+    {
+      "name": "chromium:record-denied-recovery-fixture",
+      "status": "PASS"
+    },
+    {
+      "name": "chromium:listen-import-indexeddb-native-playback-fixture",
+      "status": "PASS",
+      "detail": {
+        "duration": 120,
+        "count": "1 首"
+      }
+    },
+    {
+      "name": "chromium:netease-login-sync-my-favorites-native-fixture",
+      "status": "PASS",
+      "detail": "Login, sync, playback permission and failure are native protocol fixtures; real NetEase account NOT tested"
+    },
+    {
+      "name": "chromium:sleep-timer-and-switch-persist",
+      "status": "PASS"
+    },
+    {
+      "name": "chromium:navigation-does-not-reset-shared-data",
+      "status": "PASS"
+    },
+    {
+      "name": "chromium:no-uncaught-errors",
+      "status": "PASS",
+      "detail": []
+    }
+  ],
+  "executedAt": "2026-11-30T06:07:59.967Z",
+  "native_responses": "FIXTURES ONLY",
+  "android_device": "NOT EXECUTED",
+  "iphone11_ios16_6": "NOT EXECUTED",
+  "real_ai_tts_asr": "NOT EXECUTED"
+}

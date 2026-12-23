@@ -1,0 +1,89 @@
+name: Build TrollStore IPA
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install pinned browser test runtime
+        timeout-minutes: 8
+        run: |
+          mkdir -p .browser-tests
+          npm install --prefix .browser-tests --no-save --registry=https://registry.npmjs.org --fetch-timeout=60000 --fetch-retries=2 --fetch-retry-mintimeout=2000 --fetch-retry-maxtimeout=10000 playwright@1.65.1
+          .browser-tests/node_modules/.bin/playwright install --with-deps webkit chromium
+      - name: Run daily, companion and new regression suites
+        run: |
+          export NODE_PATH="$PWD/.browser-tests/node_modules"
+          node tools/three-person-content-tests.cjs
+          node tools/durable-storage-tests.cjs
+          node tools/three-person-session-tests.cjs
+          node tools/three-person-web-tests.cjs
+          node tools/bgm-lifecycle-tests.cjs
+          node tools/speech-latency-tests.cjs
+          node tools/conversation-clock-tests.cjs
+          node tools/message-bubble-tests.cjs
+          node tools/persona-library-tests.cjs
+          node tools/persona-square-tests.cjs
+          node tools/companion-keyboard-tests.cjs
+          node tools/web-tests.cjs
+          node tools/companion-tests.cjs
+          node tools/unified-tests.cjs
+      - name: Upload actual browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: EmptyBox-browser-evidence
+          path: |
+            analysis/three-person/**
+            analysis/storage-build29/**
+            analysis/browser-tests/**
+            analysis/v670/browser-tests/**
+            analysis/ui221/**
+            analysis/fixes222/clock-build15/**
+            analysis/fixes222/bubbles-build16/**
+            analysis/fixes222/personas-build17/**
+            analysis/fixes222/keyboard-build18/**
+  build:
+    needs: browser
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check original resources and modifications
+        run: python3 tools/check_project.py
+      - name: Build ARM64 app and ad-hoc IPA
+        run: bash scripts/build-ipa.sh
+      - name: Test WKWebView on iOS Simulator
+        run: bash scripts/test-ios.sh
+      - name: Upload IPA and build evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: EmptyBox-iOS-IPA-and-evidence
+          path: |
+            dist/*
+            build/logs/*
+            build/logs/keyboard-screenshots/**
+            build/iOS-Tests.xcresult
+          if-no-files-found: warn
+      - name: Publish verified build
+        if: success() && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="ios-build-$GITHUB_RUN_NUMBER"
+          gh release create "$TAG" dist/*.ipa dist/SHA256SUMS.txt dist/ipa-verification.json \
+            --title "空盒子.伴侣 2.2.2 build 29 · 存档修复与三人修罗场" \
+            --notes "2.2.2 build 29: Move canonical state outside WebKit quota with atomic native snapshots, checksums and recovery copies; preserve existing chats and remove automatic memory/session eviction. Includes build28 scene submenu, mouth painting and playback-synced lavender pulse fixes. Browser and native tests gate publication; physical iPhone/TrollStore and actual provider calls remain separate verification."
