@@ -2629,17 +2629,43 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
 
   async function transcribeVoice(blob) {
     const profile = state.profile;
-    if (!profile.apiKey) throw new Error("没有 DeepSeek Key。");
+    if (!profile.apiKey) throw new Error("语音识别需要先在设置里填写模型 API Key。");
+    const base = String(profile.baseUrl || DEFAULT_PROFILE.baseUrl).replace(/\/+$/, "");
+    let endpoint, model;
+    if (/bigmodel\.cn|api\.z\.ai/.test(base)) {
+      // Zhipu GLM-ASR: same host and key as the chat model.
+      endpoint = base + "/audio/transcriptions";
+      model = "glm-asr-2512";
+    } else if (/deepseek\.com/.test(base)) {
+      throw new Error("DeepSeek 没有语音识别接口，打电话请在设置里把 Base URL 和 Key 换成智谱（open.bigmodel.cn）。");
+    } else {
+      endpoint = base + "/audio/transcriptions";
+      model = "whisper-1";
+    }
     const fd = new FormData();
     fd.append("file", blob, "voice.wav");
-    const res = await fetch("https://api.deepseek.com/v1/tools/asr", {
-      method: "POST",
-      headers: { "Authorization": "Bearer " + profile.apiKey },
-      body: fd,
-    });
-    if (!res.ok) throw new Error("语音识别失败（HTTP " + res.status + "）");
+    fd.append("model", model);
+    if (model === "glm-asr-2512") fd.append("stream", "false");
+    let res;
+    try {
+      res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Authorization": "Bearer " + profile.apiKey },
+        body: fd,
+      });
+    } catch (e) {
+      throw new Error("语音识别连不上服务商，请检查网络和设置里的 Base URL。");
+    }
+    if (!res.ok) {
+      let detail = "";
+      try {
+        const err = await res.json();
+        detail = (err && err.error && (err.error.message || err.error.code)) || (err && err.message) || "";
+      } catch (e) {}
+      throw new Error("语音识别失败（HTTP " + res.status + (detail ? "：" + detail : "") + "）");
+    }
     const data = await res.json();
-    return String(data.text || "").trim();
+    return String(data.text || data.transcript || "").trim();
   }
 
   function encodeWav(buffer) {
@@ -2685,6 +2711,7 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
 
   async function toggleRecording() {
     if (state.recording) {
+      clearTimeout(state.recordLimit);
       state.recording=false;$("micBtn").textContent="🎙";$("micBtn").classList.remove("recording");
       try {
         const wav=await IOSCompanion.recordStop();toast("正在识别语音……");
@@ -2692,7 +2719,7 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
         $("input").value=text;$("input").focus();
       }catch(error){toast(error.message||"录音识别失败");}return;
     }
-    try {await IOSCompanion.recordStart();state.recording=true;$("micBtn").textContent="■";$("micBtn").classList.add("recording");}
+    try {await IOSCompanion.recordStart();state.recording=true;$("micBtn").textContent="■";$("micBtn").classList.add("recording");clearTimeout(state.recordLimit);state.recordLimit=setTimeout(()=>{if(state.recording){toast("单句最长约25秒，正在识别……");toggleRecording();}},25000);}
     catch(error){toast(error.message||"麦克风不可用");}
   }
 
@@ -2901,12 +2928,12 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
   }
 
   async function callStopRecorder() {
-    if(!callState.recorder)return;callState.recorder=null;
+    if(!callState.recorder)return;callState.recorder=null;clearTimeout(callState.recordLimit);
     try {const wav=await IOSCompanion.recordStop();if(callState.active)await callProcessVoice(wav);}catch(error){if(callState.active)callSetStatus(error.message);}
   }
   async function callStartRecorder() {
     if(!callState.active||callState.processing||callState.recorder)return;
-    try {await IOSCompanion.recordStart();callState.recorder={state:'recording'};$("callTalk").textContent="说完了";}
+    try {await IOSCompanion.recordStart();callState.recorder={state:'recording'};$("callTalk").textContent="说完了";clearTimeout(callState.recordLimit);callState.recordLimit=setTimeout(()=>{if(callState.active&&callState.recorder){callState.speaking=false;callSetStatus("单句最长约25秒，正在识别……");callStopRecorder();}},25000);}
     catch(error){callSetStatus(error.message);}
   }
   async function callProcessVoice(blob) {
@@ -2949,7 +2976,7 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
     } catch (e) {
       if (callState.active && run === callState.run) {
         callSetStatus(e && e.message ? e.message : "通话出了点问题");
-        setTimeout(() => { if (callState.active) callSetStatus("我在听"); }, 1400);
+        setTimeout(() => { if (callState.active) callSetStatus("我在听"); }, 4000);
       }
     } finally {
       callState.processing = false;
@@ -2996,7 +3023,6 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
       openModal(true);
       return;
     }
-    closeAttachMenu();
     listenSend("listen-pause");
     callState.active = true;
     callState.character = character;
@@ -3029,7 +3055,7 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
       },1000);
       $("callQuality").textContent="角色语音对话";callSetStatus("点击说话，结束后点说完了");
       if(opts.opening){callAddLine(opts.opening,'assistant');await callSpeak(character,opts.opening);}
-    }catch(error){callSetStatus(error.message);toast(error.message);setTimeout(hangupCall,1500);}
+    }catch(error){callSetStatus(error.message);toast(error.message);setTimeout(hangupCall,3500);}
   }
 
   function hangupCall() {
@@ -3067,17 +3093,6 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
     $("callMute").classList.toggle("off", callState.muted);
     $("callMute").textContent = callState.muted ? "🔇" : "🎙";
     callSetStatus(callState.muted ? "已静音" : "我在听");
-  }
-
-  function openAttachMenu() {
-    const menu = $("attachMenu");
-    if (!menu) return;
-    menu.hidden = !menu.hidden;
-  }
-
-  function closeAttachMenu() {
-    const menu = $("attachMenu");
-    if (menu) menu.hidden = true;
   }
 
   function handleAvatarFile(file, cb) {
@@ -3307,19 +3322,10 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
       applyChatBg();
       toast("已恢复默认聊天背景");
     });
-    $("imageBtn").addEventListener("click", (e) => { e.stopPropagation(); openAttachMenu(); });
+    $("callBtn").addEventListener("click", () => startCall());
     $("photoBtn").addEventListener("click", () => $("imageInput").click());
-    $("attachImage").addEventListener("click", () => {
-      closeAttachMenu();
-      $("imageInput").click();
-    });
-    $("attachCall").addEventListener("click", () => {
-      closeAttachMenu();
-      startCall();
-    });
     $("stickerBtn").addEventListener("click", (event) => {
       event.stopPropagation();
-      $("attachMenu").hidden = true;
       const panel = $("stickerPanel");
       panel.hidden = !panel.hidden;
       $("stickerBtn").setAttribute("aria-expanded", String(!panel.hidden));
@@ -3338,8 +3344,6 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
       });
     });
     document.addEventListener("click", (e) => {
-      const menu = $("attachMenu");
-      if (menu && !menu.hidden && !menu.contains(e.target) && e.target !== $("imageBtn")) menu.hidden = true;
       const stickers = $("stickerPanel");
       if (!stickers.hidden && !stickers.contains(e.target) && e.target !== $("stickerBtn")) {
         stickers.hidden = true;
