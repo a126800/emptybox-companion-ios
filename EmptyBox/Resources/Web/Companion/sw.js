@@ -1,4 +1,4 @@
-const CACHE = "emptybox-pwa-v73";
+const CACHE = "emptybox-pwa-v74";
 const ASSETS = [
   "./",
   "index.html",

@@ -332,6 +332,12 @@
       p.baseUrl = DEFAULT_PROFILE.baseUrl;
       p.model = DEFAULT_PROFILE.model;
     }
+    // Canonical settings store an empty key until the user fills one in;
+    // that empty value must not wipe the built-in default key, otherwise
+    // chat and calls think no key is configured and bounce to settings.
+    if (!p.apiKey && p.baseUrl === DEFAULT_PROFILE.baseUrl) {
+      p.apiKey = DEFAULT_PROFILE.apiKey;
+    }
     p.minimaxKey = String(p.minimaxKey || "").trim();
     p.voiceEnabled = Boolean(p.voiceEnabled && p.minimaxKey);
     p.proactive = p.proactive !== false;
