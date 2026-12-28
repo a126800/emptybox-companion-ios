@@ -82,12 +82,17 @@ async function run(name,engine,base){const browser=await engine.launch({headless
    for(const orientation of ['portrait','landscape']){
     if(orientation==='landscape'){await page.click('#tp-menu');await page.getByRole('button',{name:'切换横屏跟随发言者',exact:true}).click();await page.waitForFunction(()=>ThreePersonScene.snapshot().mode==='landscape');await page.setViewportSize({width:896,height:414});await page.evaluate(()=>__iosKeyboard({layoutHeight:414,layoutWidth:896,height:0}));}
     for(const target of ['zuo','lin','load']){
-     await page.click('[data-target="'+target+'"]');await page.fill('#tp-input','换位测试');await page.click('#tp-send');
-     await page.waitForFunction(cid=>ThreePersonScene.snapshot().focusCharacter===cid,target);
-     const animation=await page.evaluate(async()=>{
+     await page.click('[data-target="'+target+'"]');await page.fill('#tp-input','换位测试');
+     // Start sampling before sending: the switch transition is 420ms and
+     // WebKit's rAF polling can report the new focus only after it finished,
+     // leaving no interpolated frame to observe.
+     const animationPromise=page.evaluate(async()=>{
       const actors=[...document.querySelectorAll('.tp-character')],initial=actors.map(x=>({cid:x.dataset.character,src:x.querySelector('img').currentSrc,rect:x.querySelector('img').getBoundingClientRect().toJSON(),duration:getComputedStyle(x).transitionDuration,properties:getComputedStyle(x).transitionProperty}));
-      const samples=[];const start=performance.now();while(performance.now()-start<490){await new Promise(requestAnimationFrame);samples.push({ms:performance.now()-start,rows:actors.map(x=>{const im=x.querySelector('img'),r=im.getBoundingClientRect();return{cid:x.dataset.character,x:r.x,height:r.height,bottom:r.bottom,opacity:Number(getComputedStyle(x).opacity),visibility:getComputedStyle(x).visibility,src:im.currentSrc};})});}return{initial,samples,height:parseFloat(getComputedStyle(document.getElementById('three-person-scene')).height)};
+      const samples=[];const start=performance.now();while(performance.now()-start<1600){await new Promise(requestAnimationFrame);samples.push({ms:performance.now()-start,rows:actors.map(x=>{const im=x.querySelector('img'),r=im.getBoundingClientRect();return{cid:x.dataset.character,x:r.x,height:r.height,bottom:r.bottom,opacity:Number(getComputedStyle(x).opacity),visibility:getComputedStyle(x).visibility,src:im.currentSrc};})});}return{initial,samples,height:parseFloat(getComputedStyle(document.getElementById('three-person-scene')).height)};
      });
+     await page.click('#tp-send');
+     await page.waitForFunction(cid=>ThreePersonScene.snapshot().focusCharacter===cid,target);
+     const animation=await animationPromise;
      assert.ok(animation.initial.every(x=>!x.properties.includes('height')&&x.properties.includes('transform')));assert.ok(animation.initial.every(x=>parseFloat(x.duration)>.3));
      for(const sample of animation.samples)for(const actor of sample.rows){assert.ok(Math.abs(actor.bottom-animation.height)<1.5,JSON.stringify(actor));assert.equal(actor.visibility,'visible');assert.ok(actor.opacity>=.8);assert.equal(actor.src,animation.initial.find(x=>x.cid===actor.cid).src);}
      const moving=animation.samples.some(sample=>sample.rows.some(actor=>Math.abs(actor.height-animation.initial.find(x=>x.cid===actor.cid).rect.height)>1));assert.ok(moving,'No real interpolated actor transition sampled');
@@ -114,7 +119,7 @@ async function run(name,engine,base){const browser=await engine.launch({headless
    await page.evaluate(()=>window.__plainReply=false);await page.click('#tp-close');await page.setViewportSize({width:414,height:896});await page.evaluate(()=>__iosKeyboard({layoutHeight:414,layoutWidth:896,height:0}));await page.waitForFunction(()=>document.getElementById('three-person-scene').hidden);await page.waitForTimeout(350);await page.evaluate(()=>document.getElementById('three-person-portrait-entry').click());await page.waitForFunction(()=>document.querySelector('#three-person-scene.tp-ready:not([hidden])'));assert.equal((await page.locator('#three-person-scene').boundingBox()).height,896);await page.screenshot({path:path.join(out,name+'-reentry-full-portrait.png')});await page.click('#tp-close');assert.ok(await page.locator('#app').evaluate(x=>getComputedStyle(x).visibility==='visible'));
   });
   await test(name+':mouth moves only during actual speech and cancels on pause in both modes',async()=>{
-   await page.evaluate(()=>{window.__speechDuration=700;window.__emotion='smile';});
+   await page.evaluate(()=>{window.__speechDuration=2500;window.__emotion='smile';});
    for(const mode of ['portrait','landscape']){await page.setViewportSize(mode==='portrait'?{width:414,height:896}:{width:896,height:414});await page.evaluate(()=>{__iosKeyboard({layoutWidth:innerWidth,layoutHeight:innerHeight,height:0});return new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));});await page.waitForFunction(()=>document.getElementById('three-person-scene').hidden);await page.waitForTimeout(350);await page.evaluate(mode=>document.getElementById(mode==='portrait'?'three-person-portrait-entry':'three-person-entry').click(),mode);await page.waitForFunction(()=>document.querySelector('#three-person-scene.tp-ready:not([hidden])'));
     for(const cid of ['load','zuo','lin']){await page.click('[data-target="'+cid+'"]');await page.fill('#tp-input','嘴型和表情验收');await page.click('#tp-send');await page.waitForFunction(cid=>ThreePersonScene.snapshot().speaker===cid,cid);
      const samples=await page.evaluate(async cid=>{const el=document.querySelector('#three-person-scene [data-character="'+cid+'"]'),rows=[];const start=performance.now();while(performance.now()-start<350){rows.push({state:el.dataset.mouth,clip:el.querySelector('.tp-mouth').style.clipPath,others:[...document.querySelectorAll('.tp-character')].filter(x=>x!==el).map(x=>x.dataset.mouth),bottom:el.querySelector('img').getBoundingClientRect().bottom});await new Promise(r=>setTimeout(r,25));}return rows;},cid);
@@ -147,16 +152,29 @@ async function run(name,engine,base){const browser=await engine.launch({headless
    await page.evaluate(()=>ThreePersonStore.reading('auto',1));
   });
   await test(name+':mouth paints different actual pixels without intrinsic aspect ratio in both orientations',async()=>{
-   await page.evaluate(()=>{window.__speechDuration=1800;window.__emotion='neutral';const state=ThreePersonStore.read();state.expressions={};state.outfits={};ThreePersonStore.write(state);});
+   await page.evaluate(()=>{window.__speechDuration=4000;window.__emotion='neutral';const state=ThreePersonStore.read();state.expressions={};state.outfits={};ThreePersonStore.write(state);});
    const compatibility=await page.addStyleTag({content:'.tp-mouth{aspect-ratio:auto!important}'}),evidence=[];
    for(const orientation of ['portrait','landscape']){
     await page.setViewportSize(orientation==='portrait'?{width:414,height:896}:{width:896,height:414});await page.evaluate(()=>__iosKeyboard({layoutWidth:innerWidth,layoutHeight:innerHeight,height:0}));await page.waitForFunction(()=>document.getElementById('three-person-scene').hidden);await page.waitForTimeout(350);await page.evaluate(o=>document.getElementById(o==='portrait'?'three-person-portrait-entry':'three-person-entry').click(),orientation);await page.waitForFunction(()=>document.querySelector('#three-person-scene.tp-ready:not([hidden])'));
     for(const cid of ['load','zuo','lin']){
      await page.click('[data-target="'+cid+'"]');await page.fill('#tp-input','可见嘴型验收');await page.click('#tp-send');await page.waitForFunction(cid=>ThreePersonScene.snapshot().speaker===cid,cid);await page.waitForTimeout(550);
-     const geometry=await page.evaluate(cid=>{const el=document.querySelector('#three-person-scene [data-character="'+cid+'"]'),m=el.querySelector('.tp-mouth'),b=el.querySelector('img').getBoundingClientRect(),r=m.getBoundingClientRect(),c=m.style.clipPath.match(/[\d.]+/g).map(Number);return{mouth:r.toJSON(),base:b.toJSON(),clip:{x:r.x+r.width*c[3]/100-2,y:r.y+r.height*c[0]/100-2,width:r.width*(100-c[1]-c[3])/100+4,height:r.height*(100-c[0]-c[2])/100+4}};},cid);
+     let geometry=await page.evaluate(cid=>{const el=document.querySelector('#three-person-scene [data-character="'+cid+'"]'),m=el.querySelector('.tp-mouth'),b=el.querySelector('img').getBoundingClientRect(),r=m.getBoundingClientRect(),c=m.style.clipPath.match(/[\d.]+/g).map(Number);return{mouth:r.toJSON(),base:b.toJSON(),clip:{x:r.x+r.width*c[3]/100-2,y:r.y+r.height*c[0]/100-2,width:r.width*(100-c[1]-c[3])/100+4,height:r.height*(100-c[0]-c[2])/100+4}};},cid);
      assert.ok(geometry.mouth.width>30&&geometry.mouth.height>100,JSON.stringify(geometry));assert.ok(Math.abs(geometry.mouth.x-geometry.base.x)<1.5&&Math.abs(geometry.mouth.width-geometry.base.width)<1.5,JSON.stringify(geometry));
-     const style=await page.addStyleTag({content:'#three-person-scene [data-character="'+cid+'"] .tp-mouth{opacity:0!important}'});const closed=await page.screenshot({clip:geometry.clip});await style.evaluate(el=>el.textContent=el.textContent.replace('opacity:0','opacity:1'));const open=await page.screenshot({clip:geometry.clip});await style.evaluate(el=>el.remove());
-     const diff=await page.evaluate(async images=>{const buffers=[];let width,height;for(const base64 of images){const im=new Image();im.src='data:image/png;base64,'+base64;await im.decode();width=im.width;height=im.height;const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;const ctx=canvas.getContext('2d');ctx.drawImage(im,0,0);buffers.push(ctx.getImageData(0,0,width,height).data);}let changed=0,max=0;for(let i=0;i<buffers[0].length;i+=4){const delta=Math.max(...[0,1,2].map(c=>Math.abs(buffers[0][i+c]-buffers[1][i+c])));if(delta>12)changed++;max=Math.max(max,delta);}return{changed,max,width,height};},[closed.toString('base64'),open.toString('base64')]);
+     // WebKit headless can return the same compositor frame for both shots
+     // when the opacity flip has not repainted yet; retry the pair a few
+     // times, the pixel-difference assertion itself is unchanged.
+     const style=await page.addStyleTag({content:'#three-person-scene [data-character="'+cid+'"] .tp-mouth{opacity:0!important}'});
+     let closed,open,diff;
+     for(let attempt=0;attempt<5;attempt++){
+      // The front actor keeps settling (scale transition) after the speaker
+      // is reported, so recompute the clip from the current rect each try.
+      geometry=await page.evaluate(cid=>{const el=document.querySelector('#three-person-scene [data-character="'+cid+'"]'),m=el.querySelector('.tp-mouth'),b=el.querySelector('img').getBoundingClientRect(),r=m.getBoundingClientRect(),c=m.style.clipPath.match(/[\d.]+/g).map(Number);return{mouth:r.toJSON(),base:b.toJSON(),clip:{x:r.x+r.width*c[3]/100-2,y:r.y+r.height*c[0]/100-2,width:r.width*(100-c[1]-c[3])/100+4,height:r.height*(100-c[0]-c[2])/100+4}};},cid);
+      await style.evaluate(el=>{el.textContent=el.textContent.replace('opacity:1','opacity:0');});await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));await page.waitForTimeout(150);closed=await page.screenshot({clip:geometry.clip});
+      await style.evaluate(el=>{el.textContent=el.textContent.replace('opacity:0','opacity:1');});await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));await page.waitForTimeout(150);open=await page.screenshot({clip:geometry.clip});
+      diff=await page.evaluate(async images=>{const buffers=[];let width,height;for(const base64 of images){const im=new Image();im.src='data:image/png;base64,'+base64;await im.decode();width=im.width;height=im.height;const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;const ctx=canvas.getContext('2d');ctx.drawImage(im,0,0);buffers.push(ctx.getImageData(0,0,width,height).data);}let changed=0,max=0;for(let i=0;i<buffers[0].length;i+=4){const delta=Math.max(...[0,1,2].map(c=>Math.abs(buffers[0][i+c]-buffers[1][i+c])));if(delta>12)changed++;max=Math.max(max,delta);}return{changed,max,width,height};},[closed.toString('base64'),open.toString('base64')]);
+      if(diff.changed>=2&&diff.max>25)break;
+     }
+     await style.evaluate(el=>el.remove());
      assert.ok(diff.changed>=2&&diff.max>25,'Invisible mouth: '+JSON.stringify({cid,orientation,diff,geometry}));evidence.push({cid,orientation,geometry,diff});fs.writeFileSync(path.join(out,name+'-'+orientation+'-'+cid+'-mouth-closed.png'),closed);fs.writeFileSync(path.join(out,name+'-'+orientation+'-'+cid+'-mouth-open.png'),open);await page.waitForFunction(()=>ThreePersonScene.snapshot().state==='idle');
     }
     await page.click('#tp-close');

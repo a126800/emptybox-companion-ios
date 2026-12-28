@@ -67,7 +67,10 @@
  function showLine(line){if(!opened)return;$('tp-name').textContent=S.CAST[line.characterId].name+' · '+(line.index+1)+'/'+line.count;$('tp-line').textContent=line.text;$('tp-line').scrollTop=0;const row=[...transcript.children].find(x=>x.dataset.messageId===line.messageId);if(row){row.querySelector('p').textContent=line.text;row.dataset.reading='true';if(transcript.dataset.reading!=='true')requestAnimationFrame(()=>{transcript.scrollTop=transcript.scrollHeight;});}nextLine.hidden=!session?.manualWake;}
  function appendTranscript(message){
   if([...transcript.children].some(node=>node.dataset.messageId===message.id))return;
-  const nearBottom=transcript.dataset.reading!=='true';
+  // A scroll event during rapid appends can latch reading=true while the
+  // transcript is in fact near the bottom (WebKit rAF can lag the 65ms
+  // message cadence); trust the actual distance as well as the flag.
+  const nearBottom=transcript.dataset.reading!=='true'||transcript.scrollHeight-transcript.scrollTop-transcript.clientHeight<70;
   const row=document.createElement('article');row.className='tp-message tp-message-'+message.role;row.dataset.messageId=message.id;
   const name=document.createElement('strong'),text=document.createElement('p');
   name.textContent=message.role==='user'?'你 → '+(S.CAST[message.target]?.name||'三个人'):S.CAST[message.characterId]?.name||'角色';
