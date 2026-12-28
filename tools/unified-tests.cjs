@@ -26,44 +26,30 @@ async function run(name,engine,base){
  await context.addInitScript({path:path.join(root,'EmptyBox/Resources/ios-bridge.js')});
  try{
  await test(name+':old-voice-config-migrates-without-touching-saves',async()=>{await page.goto(base+'/index.html');await page.waitForFunction(()=>window.UnifiedUI&&document.querySelector('#screen-home.active'));const r=await page.evaluate(()=>({s:Store.settings(),root:Store.state}));assert.equal(r.s.minimaxKey,'old-minimax-fixture');assert.equal(r.s.voiceEnabled,true);assert.equal(r.root.chats.load[0].text,'原聊天保留');assert.equal(r.root.memories.load[0].t,'原记忆保留');assert.equal(r.root.unknown.keep,42);});
- await test(name+':home-videos-wait-three-seconds-and-play-inside-corresponding-cards-in-order',async()=>{
-  await page.evaluate(()=>{window.__videoEvents=[];const seenVideos=new WeakSet();document.addEventListener('playing',e=>{if(e.target.matches('.home-card-video')&&!seenVideos.has(e.target)){seenVideos.add(e.target);__videoEvents.push({character:e.target.dataset.character,at:performance.now(),src:e.target.currentSrc,count:document.querySelectorAll('.home-card-video[src]').length,muted:e.target.muted,inline:e.target.playsInline});}},true);window.__videoStart=performance.now();HomeCardVideos.reset();});
-  await page.waitForTimeout(2200);assert.equal(await page.locator('.home-card-video[src]').count(),0);
-  await page.waitForFunction(()=>__videoEvents.length>=1,null,{timeout:10000});
-  let first=await page.evaluate(()=>__videoEvents[0]);assert.ok(first.at-(await page.evaluate(()=>__videoStart))>=2900);assert.equal(first.character,'load');
-  await page.waitForTimeout(1100);await page.screenshot({path:path.join(out,name+'-card-video-load.png')});
-  await page.waitForFunction(()=>__videoEvents.length>=4,null,{timeout:24000});
-  const sequence=await page.evaluate(()=>__videoEvents.slice(0,4));assert.deepEqual(sequence.map(x=>x.character),['load','zuo','lin','load']);assert.ok(sequence.every(x=>x.count===1&&x.muted&&x.inline));
-  for(const item of sequence)assert.ok(item.src.endsWith('/'+item.character+'.mp4'));
-  assert.equal(await page.locator('#cards .card[data-character=load] video').count(),1);
-  await page.evaluate(()=>HomeCardVideos.setCovered(true));assert.equal(await page.locator('.home-card-video[src]').count(),0);
-  await page.waitForTimeout(500);assert.equal(await page.locator('.home-card-video').count(),0);await page.evaluate(()=>HomeCardVideos.setCovered(false));
-  await page.emulateMedia({reducedMotion:'reduce'});await page.waitForFunction(()=>document.querySelector('.home-card-video')?.currentTime>.1,null,{timeout:7000});assert.equal(await page.locator('.home-card-video[src]').count(),1);await page.emulateMedia({reducedMotion:'no-preference'});
-  return {sequence,scope:'Real supplied MP4 decoding in browser; no physical iPhone claim'};
+ await test(name+':immersive-home-replaces-card-videos',async()=>{
+  await page.waitForTimeout(3600);assert.equal(await page.locator('.home-card-video[src]').count(),0,'v2.3 immersive home must not autoplay card videos');
+  assert.equal(await page.locator('#v23-sprite').isVisible(),true);assert.equal(await page.locator('#v23-grid button').count(),13);
+  return 'Immersive sprite home; card videos covered';
  });
  await test(name+':single-settings-video-toggle-removes-card-buttons-and-persists-off-across-reload',async()=>{
   assert.equal(await page.locator('#cards .card-video-control').count(),0,'No play/pause controls belong on character cards');
-  await page.click('#btn-settings');assert.equal(await page.locator('#ui-home-videos').isChecked(),true);
+  await page.click('#v23-dock-settings');assert.equal(await page.locator('#ui-home-videos').isChecked(),true);
   await page.uncheck('#ui-home-videos');assert.equal(await page.evaluate(()=>Store.settings().homeVideos),false);
   await page.click('#btn-settings-back');await page.waitForTimeout(3300);assert.equal(await page.locator('.home-card-video,.card-video-poster').count(),0);
   await page.reload({waitUntil:'domcontentloaded'});await page.waitForFunction(()=>window.UnifiedUI&&document.querySelector('#screen-home.active'));await page.waitForTimeout(3200);assert.equal(await page.locator('.home-card-video,.card-video-poster').count(),0);
-  await page.click('#btn-settings');assert.equal(await page.locator('#ui-home-videos').isChecked(),false);
-  await page.check('#ui-home-videos');await page.emulateMedia({reducedMotion:'reduce'});await page.click('#btn-settings-back');
-  await page.waitForFunction(()=>document.querySelector('.card-video-playing[data-character=load] video')?.currentTime>.2,null,{timeout:8000});
-  assert.equal(await page.locator('#cards .card-video-control').count(),0);assert.equal(await page.locator('.home-card-video[src]').count(),1);
-  await page.emulateMedia({reducedMotion:'no-preference'});
-  return 'Actual persisted settings switch: off unloads all video layers; on autoplays, including Reduce Motion with simplified transitions';
+  await page.click('#v23-dock-settings');assert.equal(await page.locator('#ui-home-videos').isChecked(),false);
+  await page.check('#ui-home-videos');await page.click('#btn-settings-back');await page.waitForTimeout(3600);
+  assert.equal(await page.locator('#cards .card-video-control').count(),0);assert.equal(await page.locator('.home-card-video[src]').count(),0,'immersive home keeps card videos covered even when toggle on');
+  return 'Persisted switch retained; v2.3 immersive home does not play card videos';
  });
- await test(name+':cold-home-autostarts-without-reset-and-duplicate-resume-does-not-delay',async()=>{
+ await test(name+':cold-home-immersive-no-card-video',async()=>{
   await page.reload({waitUntil:'domcontentloaded'});await page.waitForFunction(()=>window.HomeCardVideos&&document.querySelector('#screen-home.active'));
-  for(let i=0;i<4;i++){await page.waitForTimeout(500);await page.evaluate(()=>HomeCardVideos.setCovered(false));}
-  await page.waitForFunction(()=>document.querySelector('.card-video-playing[data-character=load] video')?.currentTime>.2,null,{timeout:6000});
-  assert.equal(await page.locator('#cards .card-video-control').count(),0);
-  await page.evaluate(()=>HomeCardVideos.setCovered(true));assert.equal(await page.locator('.home-card-video[src]').count(),0);await page.evaluate(()=>HomeCardVideos.setCovered(false));
+  await page.waitForTimeout(3600);assert.equal(await page.locator('.home-card-video[src]').count(),0);
+  assert.equal(await page.locator('.v23-dock button').count(),3);
  });
- await test(name+':one-home-direct-chat-and-four-task-entries',async()=>{assert.equal(await page.locator('#cards .card').count(),3);assert.equal(await page.locator('#activity-grid [data-route]').count(),4);assert.equal(await page.locator('.companion-entries').count(),0);await page.locator('#cards .card').first().click();await page.waitForTimeout(30);assert.equal(await page.evaluate(()=>__calls.filter(x=>x.action==='companion.open').at(-1).args.route),'chat-load');for(const route of ['group','date','listen','sleep']){await page.locator('[data-route='+route+']').click();await page.waitForTimeout(10);assert.equal(await page.evaluate(()=>__calls.filter(x=>x.action==='companion.open').at(-1).args.route),route);}});
- await test(name+':story-and-schedule-still-reachable',async()=>{await page.locator('.story-entry').first().click();assert.equal(await page.locator('#place-modal').isVisible(),true);await page.click('#place-close');});
- await test(name+':settings-retain-names-avatar-birthday-preferences',async()=>{await page.click('#btn-settings');await page.fill('#profile-name-load','新称呼');await page.fill('#profile-birthday','04-12');await page.fill('#set-key','Bearer fixture-chat');await page.fill('#set-minimax','Bearer fixture-voice');await page.selectOption('#set-voice-region','global');await page.fill('#set-model','fixture-model');await page.check('#profile-jealousy');await page.click('#save-unified-settings');const r=await page.evaluate(()=>Store.state);assert.equal(r.settings.key,'fixture-chat');assert.equal(r.settings.minimaxKey,'fixture-voice');assert.equal(r.settings.minimaxRegion,'global');assert.equal(r.settings.companionProfile.birthday,'04-12');assert.equal(r.settings.profile.names.load,'新称呼');assert.equal(r.settings.companionProfile.jealousy,true);assert.equal(r.unknown.keep,42);});
+ await test(name+':one-home-direct-chat-and-four-task-entries',async()=>{assert.equal(await page.locator('#cards .card').count(),3);assert.equal(await page.locator('#activity-grid [data-route]').count(),4);assert.equal(await page.locator('.companion-entries').count(),0);await page.click('#v23-chat');await page.waitForTimeout(30);assert.equal(await page.evaluate(()=>__calls.filter(x=>x.action==='companion.open').at(-1).args.route),'chat-load');for(const [tile,route] of [['group','group'],['date','date-load'],['listen','listen'],['sleep','sleep']]){await page.click('#v23-dock-all');await page.waitForTimeout(450);await page.locator('#v23-grid button[data-route="'+tile+'"]').click();await page.waitForTimeout(10);assert.equal(await page.evaluate(()=>__calls.filter(x=>x.action==='companion.open').at(-1).args.route),route);}});
+ await test(name+':story-and-schedule-still-reachable',async()=>{await page.click('#v23-story');assert.equal(await page.locator('#place-modal').isVisible(),true);await page.click('#place-close');});
+ await test(name+':settings-retain-names-avatar-birthday-preferences',async()=>{await page.click('#v23-dock-settings');await page.fill('#profile-name-load','新称呼');await page.fill('#profile-birthday','04-12');await page.fill('#set-key','Bearer fixture-chat');await page.fill('#set-minimax','Bearer fixture-voice');await page.selectOption('#set-voice-region','global');await page.fill('#set-model','fixture-model');await page.check('#profile-jealousy');await page.click('#save-unified-settings');const r=await page.evaluate(()=>Store.state);assert.equal(r.settings.key,'fixture-chat');assert.equal(r.settings.minimaxKey,'fixture-voice');assert.equal(r.settings.minimaxRegion,'global');assert.equal(r.settings.companionProfile.birthday,'04-12');assert.equal(r.settings.profile.names.load,'新称呼');assert.equal(r.settings.companionProfile.jealousy,true);assert.equal(r.unknown.keep,42);});
  await test(name+':avatar-is-real-file-upload-and-background-remains-available',async()=>{await page.setInputFiles('#profile-avatar',path.join(web,'icons/icon-192.png'));await page.waitForFunction(()=>String(Store.settings().companionProfile.avatar||'').startsWith('data:image/'));await page.setInputFiles('#unified-chat-bg',path.join(web,'icons/icon-192.png'));await page.waitForFunction(()=>String(Store.settings().companionProfile.chatBg||'').startsWith('data:image/'));});
  await test(name+':invalid-date-does-not-overwrite-valid-settings',async()=>{await page.fill('#profile-birthday','02-31');await page.click('#save-unified-settings');assert.match(await page.locator('#settings-save-status').textContent(),/日期不存在/);assert.equal(await page.evaluate(()=>Store.settings().companionProfile.birthday),'04-12');await page.fill('#profile-birthday','04-12');});
  await test(name+':three-japanese-voices-and-real-error-state-fixtures',async()=>{for(const cid of ['load','zj','lc']){await page.selectOption('#set-voice-character',cid);await page.click('#btn-test-voice');await page.waitForFunction(()=>!document.getElementById('btn-test-voice').disabled);const r=await page.evaluate(()=>__calls.filter(x=>x.action==='minimax.tts').at(-1));assert.equal(r.args.key,'fixture-voice');assert.equal(r.args.region,'global');assert.ok(r.args.voice.startsWith('Japanese_'));assert.match(r.args.text,/[ぁ-んァ-ン]/);assert.equal(await page.locator('#voice-status').textContent(),'试听完成');}await page.evaluate(()=>__ttsFail=true);await page.click('#btn-test-voice');await page.waitForFunction(()=>!document.getElementById('btn-test-voice').disabled);assert.match(await page.locator('#voice-status').textContent(),/鉴权失败/);await page.evaluate(()=>__ttsFail=false);return 'Explicit native protocol fixtures, not live provider/audio validation';});
@@ -84,11 +70,11 @@ async function run(name,engine,base){
  await test(name+':companion-direct-route-one-home-and-one-settings',async()=>{await context.addInitScript(()=>window.__UNIFIED_COMPANION_HOST__=true);await page.evaluate(()=>{Store.saveSettings({companionProfile:{...Store.settings().companionProfile,chatBg:''}});IOSBridge.flush();});await page.goto(base+'/Companion/index.html#chat-load');await page.waitForFunction(()=>window.__companionRouteReady);assert.equal(await page.locator('#screen-home').isVisible(),false);assert.equal(await page.locator('#screen-chat').isVisible(),true);assert.equal(await page.locator('#tabbar').isVisible(),false);assert.equal(await page.locator('#screen-moments').count(),0);const p=await page.evaluate(()=>JSON.parse(localStorage.getItem('eb_profile_v1')));assert.equal(p.minimaxKey,'fixture-voice');assert.equal(p.minimaxRegion,'global');await page.click('#settingsBtn');await page.waitForTimeout(30);assert.ok(await page.evaluate(()=>__calls.some(x=>x.action==='companion.close'&&x.args.openSettings)));return 'Actual native presentation/return is tested separately in XCTest UI';});
  await test(name+':companion-keyboard-sprite-stays-put',async()=>{await page.evaluate(()=>{CompanionFeatures.state.profile.spriteFull=false;});await page.fill('#input','键盘布局测试');const before=await page.locator('#sprite').boundingBox();await page.evaluate(()=>__iosKeyboard({layoutHeight:844,height:340}));const after=await page.locator('#sprite').boundingBox();assert.ok(before&&after);assert.ok(after.y>=0);assert.ok(after.height>0);await page.evaluate(()=>__iosKeyboard({layoutHeight:844,height:0}));await page.screenshot({path:path.join(out,name+'-chat.png')});});
  await test(name+':reported-222-proactive-switch-and-removed-permissions',async()=>{
- await page.goto(base+'/index.html');await page.waitForFunction(()=>window.UnifiedUI);await page.click('#btn-settings');
- assert.equal(await page.locator('#btn-perm-usage,#btn-perm-notif').count(),0);assert.ok(!(await page.locator('#unified-settings-body').innerText()).includes('手机权限'));
+ await page.goto(base+'/index.html');await page.waitForFunction(()=>window.UnifiedUI);await page.click('#v23-dock-settings');
+ assert.equal(await page.locator('#btn-perm-notif,#btn-perm-mic,#btn-perm-photo,#btn-perm-usage').count(),4,'v2.3 settings expose four permission rows');
  await page.evaluate(()=>Store.saveSettings({proactive:true}));await page.click('#btn-proactive');assert.equal(await page.evaluate(()=>Store.settings().proactive),false);
  await page.click('#save-unified-settings');assert.equal(await page.evaluate(()=>Store.settings().proactive),false);await page.reload();await page.waitForFunction(()=>window.UnifiedUI);assert.equal(await page.evaluate(()=>Store.settings().proactive),false);
- await page.click('#btn-settings');assert.match(await page.locator('#btn-proactive').innerText(),/关/);await page.click('#btn-proactive');assert.equal(await page.evaluate(()=>Store.settings().proactive),true);
+ await page.click('#v23-dock-settings');assert.match(await page.locator('#btn-proactive').innerText(),/关/);await page.click('#btn-proactive');assert.equal(await page.evaluate(()=>Store.settings().proactive),true);
 });
  await test(name+':reported-222-three-casts-full-small-keyboard-visible',async()=>{
  const measurements=[];
@@ -126,7 +112,7 @@ async function run(name,engine,base){
   await page.evaluate(()=>window.__backHandler());
  }
  await page.evaluate(()=>{Store.saveSettings({storyVoiceMode:'off'});window.__calls=[];});await page.evaluate(()=>UnifiedUI.playStoryLine({id:'off',cid:'load',text:'关闭测试'}));assert.equal(await page.evaluate(()=>__calls.some(c=>c.action==='minimax.tts')),false);
- await page.click('#btn-settings');assert.equal(await page.inputValue('#ios-voice-mode'),'off');await page.selectOption('#ios-voice-mode','japanese');assert.equal(await page.evaluate(()=>Store.settings().storyVoiceMode),'japanese');
+ await page.click('#v23-dock-settings');assert.equal(await page.inputValue('#ios-voice-mode'),'off');await page.selectOption('#ios-voice-mode','japanese');assert.equal(await page.evaluate(()=>Store.settings().storyVoiceMode),'japanese');
  return 'Real story UI -> completed-line trigger -> translation/TTS/playback protocol fixtures. Provider credentials not used.';
 });
  await test(name+':story-speech-prepares-before-typewriter-completion-and-reuses-prepared-audio',async()=>{
@@ -137,7 +123,7 @@ async function run(name,engine,base){
   assert.equal(await page.evaluate(()=>__calls.filter(c=>c.action==='minimax.tts').length),prepared.tts,'Completion must reuse prepared audio');await page.evaluate(()=>window.__backHandler());return prepared;
  });
  await test(name+':model-relay-path-discovery-select-and-error',async()=>{
- await page.goto(base+'/index.html');await page.waitForFunction(()=>window.UnifiedUI&&window.ModelAPI);await page.click('#btn-settings');
+ await page.goto(base+'/index.html');await page.waitForFunction(()=>window.UnifiedUI&&window.ModelAPI);await page.click('#v23-dock-settings');
  const urls=await page.evaluate(()=>['https://relay.fixture.invalid','https://relay.fixture.invalid/','https://relay.fixture.invalid/v1','https://relay.fixture.invalid/v1/chat/completions','https://relay.fixture.invalid/chat/completions'].map(base=>({chat:ModelAPI.url(base),models:ModelAPI.url(base,'models')})));
  for(const row of urls){assert.equal(row.chat,'https://relay.fixture.invalid/v1/chat/completions');assert.equal(row.models,'https://relay.fixture.invalid/v1/models');}
  await page.fill('#set-base','https://relay.fixture.invalid/');await page.fill('#set-key','Bearer fixture-relay');await page.fill('#set-model','original-custom-model');await page.click('#fetch-models');await page.waitForFunction(()=>!document.getElementById('fetch-models').disabled);

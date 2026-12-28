@@ -7,13 +7,13 @@ def verify(path):
         assert z.testzip() is None, 'ZIP CRC failure'
         info=plistlib.loads(z.read('Payload/EmptyBox.app/Info.plist'))
         assert info['CFBundleDisplayName']=='空盒子.伴侣', 'Incorrect app name'
-        assert info['CFBundleShortVersionString']=='2.2.2', 'Incorrect patch version'
-        assert info['CFBundleVersion']=='31', 'Incorrect build31 version'
+        assert info['CFBundleShortVersionString']=='2.3', 'Incorrect v2.3 version'
+        assert info['CFBundleVersion']=='32', 'Incorrect build32 version'
         assert 'Payload/EmptyBox.app/durable-storage.js' in z.namelist(), 'Native persistence adapter missing'
         assert info['CFBundleIdentifier']=='com.lily.emptybox.ios21', 'Save-data identity changed'
         assert info.get('CFBundleIcons'), 'Compiled icon missing'
         assert not any('/L188/' in n for n in z.namelist()), 'Removed 2.3 resources are still packaged'
-        for asset in ['Web/js/conversation-clock.js','Web/js/speech-pipeline.js','Web/js/unified-ui.js','Web/js/home-card-videos.js','Web/css/home-card-videos.css','Web/assets/home-video/load.mp4','Web/assets/home-video/zuo.mp4','Web/assets/home-video/lin.mp4','Web/js/dialogue-tags.js','Web/css/unified.css','Web/Companion/ios-adapter.js','netease-login.js']:
+        for asset in ['Web/js/conversation-clock.js','Web/js/speech-pipeline.js','Web/js/unified-ui.js','Web/js/home-card-videos.js','Web/css/home-card-videos.css','Web/assets/home-video/load.mp4','Web/assets/home-video/zuo.mp4','Web/assets/home-video/lin.mp4','Web/js/dialogue-tags.js','Web/css/unified.css','Web/css/v23.css','Web/Companion/ios-adapter.js','netease-login.js']:
             assert 'Payload/EmptyBox.app/'+asset in z.namelist(),asset+' missing'
         for asset in ['Web/js/three-person-content.js','Web/js/three-person-actors.js','Web/js/three-person-panels.js','Web/js/three-person-session.js','Web/js/three-person-store.js','Web/js/three-person-services.js','Web/js/three-person-backgrounds.js','Web/js/three-person-view.js','Web/css/three-person.css']:
             assert 'Payload/EmptyBox.app/'+asset in z.namelist(), asset+' missing'
@@ -36,9 +36,9 @@ def verify(path):
         assert 'data-tab="moments"' not in companion and 'id="screen-moments"' not in companion, 'Removed Moments UI still packaged'
         assert 'neteaseLogin' in z.read('Payload/EmptyBox.app/Web/Companion/listen.html').decode('utf-8'), 'Music integration missing'
         assert 'listen-profile-request' in z.read('Payload/EmptyBox.app/Web/Companion/listen.html').decode('utf-8'), 'Listening profile handshake missing'
-        assert '作者：川野  抖音号：83462624018 本软件为同人二创，无偿分享，禁止倒卖！！' in z.read('Payload/EmptyBox.app/Web/index.html').decode('utf-8'), 'Requested About text missing'
+        assert '作者：川野' in z.read('Payload/EmptyBox.app/Web/index.html').decode('utf-8') and '抖音号：83462624018' in z.read('Payload/EmptyBox.app/Web/index.html').decode('utf-8') and '同人二创·无偿分享·禁止倒卖！！' in z.read('Payload/EmptyBox.app/Web/index.html').decode('utf-8'), 'Requested About text missing'
         about_html=z.read('Payload/EmptyBox.app/Web/index.html').decode('utf-8')
-        assert '<p class="app-version">版本 2.2.2</p>' in about_html, 'About version label mismatch'
+        assert '<span class="about-badge">v2.3</span>' in about_html and 'app-version' not in about_html, 'About v2.3 badge mismatch'
         assert '（构建' not in about_html and 'Load 会叫你 Lily，左见和林创会叫你川野。' not in about_html, 'Marked About text still present'
         assert '角色、立绘与剧情来自《Empty Box 空盒子》。' in about_html, 'Resource attribution changed'
         assert 'id="ob-name-load" placeholder="例如：me"' in about_html, 'Requested onboarding placeholder missing'

@@ -39,6 +39,8 @@
     for(const cid of Object.keys(voices))$('profile-avatar-'+cid+'-preview').src=p.charAvatars?.[cid]||'Companion/sprites/'+cid+'_normal.webp';
     $('voice-status').textContent='';$('settings-save-status').textContent='';
     if($('ios-voice-mode'))$('ios-voice-mode').value=storyMode();
+    if(typeof renderBgm==='function')renderBgm();
+    if(typeof renderV23Home==='function'&&$('v23-sprite'))renderV23Home();
   }
   function savePreferences(){
     const names={...Store.profile().names};for(const id of ['load','zuo','lin'])names[id]=$('profile-name-'+id).value.trim()||names[id]||'你';
@@ -75,7 +77,7 @@
     function refreshSaveStatus(){const state=window.EmptyBoxPersistence?.snapshot();storageStatus.textContent=state?.error?'尚未保存：'+state.error:state?.pending?'正在保存到本机…':state?.native?'存档位置：本机应用文件 · 已启用恢复副本':'存档位置：网页本地存储';}
     $('retry-local-save').onclick=async()=>{try{Store.flush();await window.EmptyBoxPersistence?.whenSaved();refreshSaveStatus();}catch(error){storageStatus.textContent='保存未完成：'+error.message;}};
     $('export-local-save').onclick=async()=>{const b=$('export-local-save');b.disabled=true;try{Store.flush();await window.EmptyBoxPersistence?.whenSaved();const result=await request('state.export');storageStatus.textContent=result?.shared?'已通过系统分享面板导出存档':'已取消导出，存档未修改';}catch(error){storageStatus.textContent='导出未完成：'+error.message;}finally{b.disabled=false;}};refreshSaveStatus();
-    personal.innerHTML='<h3>个人资料与称呼</h3><p class="hint">一份资料用于聊天、群聊和陪伴，原聊天与记忆保留。</p>'+['load','zuo','lin'].map((id,i)=>'<label>'+['Load','左见','林创'][i]+' 对你的称呼<input id="profile-name-'+id+'" maxlength="40" autocomplete="nickname"></label>').join('')+'<label>生日（可选）<input id="profile-birthday" placeholder="MM-DD" maxlength="5" inputmode="numeric"></label><div class="avatar-editor"><img id="profile-avatar-preview" alt="我的头像"><label class="btn">选择头像<input id="profile-avatar" type="file" accept="image/*" hidden></label><button class="btn ghost" id="profile-remove-avatar">移除头像</button></div><details><summary>角色头像与 Load 的喜好</summary>'+Object.keys(voices).map((cid,i)=>'<div class="avatar-editor"><img id="profile-avatar-'+cid+'-preview" alt="'+['Load','左见','林创'][i]+'头像"><label class="btn">更换'+['Load','左见','林创'][i]+'头像<input id="profile-avatar-'+cid+'" type="file" accept="image/*" hidden></label><button class="btn ghost" data-remove-avatar="'+cid+'">移除</button></div>').join('')+favorites.map(([key,label])=>'<label>'+label+'<input id="profile-favorite-'+key+'" maxlength="80"></label>').join('')+'</details>';
+    personal.innerHTML='<h3>个人资料与称呼</h3><p class="hint">一份资料用于聊天、群聊和陪伴，原聊天与记忆保留。</p>'+['load','zuo','lin'].map((id,i)=>'<label>'+['Load','左见','林创'][i]+' 对你的称呼<input id="profile-name-'+id+'" maxlength="40" autocomplete="nickname"></label>').join('')+'<label>生日（可选）<input id="profile-birthday" placeholder="MM-DD" maxlength="5" inputmode="numeric"></label><div class="avatar-editor"><img id="profile-avatar-preview" alt="我的头像"><label class="btn">选择头像<input id="profile-avatar" type="file" accept="image/*" hidden></label><button class="btn ghost" id="profile-remove-avatar">移除头像</button></div><details open><summary>角色头像与 Load 的喜好</summary>'+Object.keys(voices).map((cid,i)=>'<div class="avatar-editor"><img id="profile-avatar-'+cid+'-preview" alt="'+['Load','左见','林创'][i]+'头像"><label class="btn">更换'+['Load','左见','林创'][i]+'头像<input id="profile-avatar-'+cid+'" type="file" accept="image/*" hidden></label><button class="btn ghost" data-remove-avatar="'+cid+'">移除</button></div>').join('')+favorites.map(([key,label])=>'<label>'+label+'<input id="profile-favorite-'+key+'" maxlength="80"></label>').join('')+'</details>';
     body.insertBefore(personal,body.firstChild);
     const behavior=document.createElement('section');behavior.className='group';behavior.id='behavior-settings';
     behavior.innerHTML='<h3>聊天与陪伴</h3>'+[['proactiveCalls','角色主动来电'],['sleepReminder','23 点后睡眠提醒'],['jealousy','Load 吃醋互动'],['spriteFull','聊天立绘全屏'],['background','后台消息（由 iOS 调度）']].map(([key,label])=>'<label class="toggle-row"><span>'+label+'</span><input id="profile-'+key+'" type="checkbox"></label>').join('')+'<p class="hint">后台唤醒由 iOS 决定，不保证固定间隔。</p>';
@@ -159,5 +161,180 @@
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stopSpeech();});
   window.matchMedia('(prefers-color-scheme:dark)').addEventListener('change',applyAppearance);
   window.__iosAppearance=snapshot=>{window.__iosTextScale=snapshot.textScale||1;applyAppearance();};
-  buildSettings();applyAppearance();
+  
+  /* ---- v2.3 immersive home, feature drawer and shared BGM panel ---- */
+  const V23_CHARS=[
+    {daily:'load',id:'load',name:'Load',line:'……你终于来了。我一直在。'},
+    {daily:'zuo',id:'zj',name:'左见',line:'哟，你来了。别装没看见我。'},
+    {daily:'lin',id:'lc',name:'林创',line:'……你来了。画还没收起来。'}];
+  const BGM_TRACKS=[["01_infer","推理"],["02_question","疑问"],["03_romantic","浪漫"],["04_schoolday","校园日常"],["05_sad","悲伤"],["06_warm","温暖"],["07_elf","妖精"],["08_loadsad","Load 的悲伤"],["09_fantasy","幻想"],["10_club","Club"],["11_beautiful","Beautiful"],["12_bjy06","背景乐 06"],["13_daily","日常"],["14_emptybox","空盒子"],["15_forever","永远"],["16_handsome","Handsome"],["17_islove","是爱"],["18_kb","KB"],["19_lclove","林创的爱"],["20_lclove1","林创的爱 2"],["21_load","Load"],["22_memory","记忆"],["23_nogood","不安"],["24_nogood1","不安 2"],["25_sj","SJ"],["26_theend","终幕"],["27_uneasy","不安 3"],["28_zjlove","左见的爱"],["29_zjm","左见 M"],["30_zjm2","左见 M2"]];
+  let v23Char='load',bgmPlaying=false;
+  const v23Icon=path=>'<svg class="v23-icon" viewBox="0 0 24 24" aria-hidden="true">'+path+'</svg>';
+  const V23_ICONS={
+    chat:'<path d="M21 12a8 8 0 0 1-8 8H4l2.3-2.9A8 8 0 1 1 21 12z"/><path d="M8.5 11h.01M12 11h.01M15.5 11h.01"/>',
+    group:'<circle cx="8" cy="9" r="3"/><circle cx="16.5" cy="9" r="3"/><path d="M3.5 19c.8-2.6 2.5-4 4.5-4s3.7 1.4 4.5 4M13 15.4c2.4-.9 5.6.5 6.7 3.6"/>',
+    shura:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z"/>',
+    date:'<path d="M12 20s-7-4.6-9.3-9C1.2 7.9 3.2 4.5 6.6 4.5c2 0 3.9 1.1 5.4 3 1.5-1.9 3.4-3 5.4-3 3.4 0 5.4 3.4 3.9 6.5C19 15.4 12 20 12 20z"/>',
+    listen:'<path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="7" rx="2"/><rect x="17" y="14" width="4" height="7" rx="2"/>',
+    call:'<path d="M5 4h4l1.5 4.5L8 10a12 12 0 0 0 6 6l1.5-2.5L20 15v4a2 2 0 0 1-2.2 2A17 17 0 0 1 3 6.2 2 2 0 0 1 5 4z"/>',
+    memory:'<path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/>',
+    look:'<path d="M8 4L3 8l3 3 2-1v10h8V10l2 1 3-3-5-4a4 4 0 0 1-8 0z"/>',
+    voice:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+    sleep:'<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/>',
+    sticker:'<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0"/><path d="M9 9.5h.01M15 9.5h.01"/>',
+    persona:'<circle cx="12" cy="8" r="3.6"/><path d="M5 20c1.2-3.4 3.8-5 7-5s5.8 1.6 7 5"/>',
+    settings:'<path d="M4 7h10M18 7h2M4 12h4M12 12h8M4 17h12M20 17h0"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="12" r="2.2"/><circle cx="18" cy="17" r="2.2"/>',
+    music:'<path d="M9 18V6l10-2v11"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="15" r="2.5"/>',
+    play:'<path d="M8 5v14l11-7z"/>',pause:'<path d="M8 5v14M16 5v14"/>'};
+  function v23Current(){return V23_CHARS.find(c=>c.id===v23Char)||V23_CHARS[0];}
+  function v23Greeting(){
+    const name=Store.profile().names?.[v23Current().daily]||profile().name||'';
+    const h=new Date().getHours();
+    const when=h<5?'夜深了':h<11?'早上好':h<14?'中午好':h<18?'下午好':h<23?'晚上好':'夜深了';
+    return when+(name?'，'+name:'')+'。今天想见谁？';
+  }
+  function renderV23Home(){
+    const home=$('screen-home');if(!home||!$('v23-sprite'))return;
+    const c=v23Current();home.dataset.v23Char=c.id;
+    const sprite=$('v23-sprite'),src='Companion/full/'+c.id+'_normal.webp';
+    if(sprite.getAttribute('src')!==src){sprite.src=src;sprite.classList.remove('v23-swap');void sprite.offsetWidth;sprite.classList.add('v23-swap');}
+    sprite.alt=c.name+'立绘';
+    $('v23-name').textContent=c.name;$('v23-line').textContent=c.line;
+    $('v23-greeting').textContent=v23Greeting();
+    const who=$('v23-drawer-who');if(who)who.textContent=c.name;
+    const wrap=$('v23-avatars');wrap.replaceChildren();
+    for(const item of V23_CHARS){
+      const b=document.createElement('button');b.type='button';b.className='v23-avatar v23-press';
+      b.setAttribute('aria-label','切换到'+item.name);b.setAttribute('aria-pressed',String(item.id===v23Char));
+      const img=document.createElement('img');img.alt='';img.loading='lazy';img.decoding='async';
+      img.src=profile().charAvatars?.[item.id]||'Companion/sprites/'+item.id+'_normal.webp';
+      img.onerror=()=>{img.onerror=null;img.src='Companion/full/'+item.id+'_normal.webp';};
+      b.appendChild(img);b.onclick=()=>{v23Char=item.id;renderV23Home();};
+      wrap.appendChild(b);
+    }
+    renderBgm();
+  }
+  function openDrawer(open){
+    const drawer=$('v23-drawer'),scrim=$('v23-scrim');if(!drawer)return;
+    if(open){drawer.hidden=false;requestAnimationFrame(()=>{drawer.classList.add('open');scrim.classList.add('open');});}
+    else{drawer.classList.remove('open');scrim.classList.remove('open');setTimeout(()=>{if(!drawer.classList.contains('open'))drawer.hidden=true;},380);}
+  }
+  function openBgm(open){
+    const panel=$('v23-bgm-panel'),scrim=$('v23-scrim');if(!panel)return;
+    if(open){renderBgm();panel.hidden=false;requestAnimationFrame(()=>{panel.classList.add('open');scrim.classList.add('open');});}
+    else{panel.classList.remove('open');if(!$('v23-drawer')?.classList.contains('open'))scrim.classList.remove('open');
+      setTimeout(()=>{if(!panel.classList.contains('open'))panel.hidden=true;},380);}
+  }
+  function bgmProfile(){return profile();}
+  function saveBgm(patch){Store.saveSettings({companionProfile:{...profile(),...patch}});save();}
+  function renderBgm(){
+    const p=bgmProfile(),track=BGM_TRACKS.find(t=>t[0]===p.bgm);
+    const label=track?(bgmPlaying?'正在播放：':'已暂停：')+track[1]:'未选择';
+    if($('v23-bgm-title'))$('v23-bgm-title').textContent=track?track[1]:'背景音乐';
+    if($('v23-bgm-state'))$('v23-bgm-state').textContent=track?(bgmPlaying?'正在播放':'已暂停')+' · 点开选曲':'未选择 · 点开选曲';
+    $('v23-bgm-quick')?.classList.toggle('playing',!!track&&bgmPlaying);
+    if($('v23-bgm-now'))$('v23-bgm-now').textContent=label;
+    if($('bgm-settings-now'))$('bgm-settings-now').textContent=label+' · 首页、私聊与设置共用同一选择';
+    if($('v23-bgm-volume'))$('v23-bgm-volume').value=String(p.bgmVolume??0.35);
+    if($('v23-bgm-toggle'))$('v23-bgm-toggle').innerHTML=v23Icon(bgmPlaying?V23_ICONS.pause:V23_ICONS.play);
+    const list=$('v23-bgm-list');if(!list)return;list.replaceChildren();
+    for(const [id,name] of BGM_TRACKS){
+      const b=document.createElement('button');b.type='button';
+      b.className='v23-bgm-item v23-press'+(p.bgm===id?' active':'');
+      b.innerHTML=v23Icon(V23_ICONS.music)+'<strong></strong>';b.querySelector('strong').textContent=name;
+      b.setAttribute('aria-pressed',String(p.bgm===id));
+      b.onclick=()=>playBgm(id);list.appendChild(b);
+    }
+  }
+  async function playBgm(id){
+    const volume=Number(bgmProfile().bgmVolume??0.35);
+    saveBgm({bgm:id});
+    try{await request('bgm.play',{file:id+'.mp3',volume,loop:true});bgmPlaying=true;}
+    catch(e){bgmPlaying=false;IOSBridge.toast(e.message||'背景音乐播放失败');}
+    renderBgm();
+  }
+  async function toggleBgm(){
+    const p=bgmProfile();
+    if(!p.bgm){await playBgm(BGM_TRACKS[0][0]);return;}
+    try{
+      if(bgmPlaying){await request('bgm.command',{command:'pause'});bgmPlaying=false;}
+      else{await request('bgm.play',{file:p.bgm+'.mp3',volume:Number(p.bgmVolume??0.35),loop:true});bgmPlaying=true;}
+    }catch(e){IOSBridge.toast(e.message||'背景音乐播放失败');}
+    renderBgm();
+  }
+  function buildV23(){
+    if(!$('v23-grid'))return;
+    const actions=[
+      ['chat','私聊',()=>openRoute('chat-'+v23Char)],
+      ['group','群聊',()=>openRoute('group')],
+      ['shura','修罗场',()=>document.getElementById('three-person-portrait-entry')?.click()],
+      ['date','约会',()=>openRoute('date-'+v23Char)],
+      ['listen','听歌',()=>openRoute('listen')],
+      ['call','电话',()=>openRoute('call-'+v23Char)],
+      ['memory','记忆',()=>openRoute('memory-'+v23Char)],
+      ['look','换装',()=>openRoute('look-'+v23Char)],
+      ['voice','倾听',()=>openRoute('voice-'+v23Char)],
+      ['sleep','睡眠',()=>openRoute('sleep')],
+      ['sticker','表情包',()=>openRoute('sticker-'+v23Char)],
+      ['persona','人设广场',()=>window.PersonaSquare?.open()],
+      ['settings','设置',()=>$('btn-settings')?.click()]];
+    const grid=$('v23-grid');
+    for(const [icon,label,run] of actions){
+      const b=document.createElement('button');b.type='button';b.className='v23-press';b.dataset.route=icon;
+      b.innerHTML='<span class="v23-tile">'+v23Icon(V23_ICONS[icon])+'</span><span></span>';
+      b.lastChild.textContent=label;
+      b.onclick=()=>{openDrawer(false);run();};grid.appendChild(b);
+    }
+    $('v23-chat').onclick=()=>openRoute('chat-'+v23Char);
+    $('v23-call').onclick=()=>openRoute('call-'+v23Char);
+    $('v23-date').onclick=()=>openRoute('date-'+v23Char);
+    $('v23-shura').onclick=()=>document.getElementById('three-person-portrait-entry')?.click();
+    document.querySelectorAll('[data-v23-route]').forEach(b=>b.onclick=()=>openRoute(b.dataset.v23Route));
+    $('v23-story').onclick=()=>{const c=v23Current();
+      document.querySelector('#cards .character-pair:nth-child('+(V23_CHARS.indexOf(c)+1)+') .story-entry')?.click();};
+    const goSettings=()=>$('btn-settings')?.click();
+    $('v23-home-settings').onclick=goSettings;$('v23-dock-settings').onclick=goSettings;
+    $('v23-dock-home').onclick=()=>{openDrawer(false);openBgm(false);window.scrollTo(0,0);};
+    $('v23-dock-all').onclick=()=>openDrawer(true);
+    $('v23-scrim').onclick=()=>{openDrawer(false);openBgm(false);};
+    $('v23-bgm-quick').onclick=()=>openBgm(true);
+    $('v23-bgm-close').onclick=()=>openBgm(false);
+    $('v23-bgm-toggle').onclick=toggleBgm;
+    $('v23-bgm-clear').onclick=async()=>{saveBgm({bgm:''});bgmPlaying=false;
+      try{await request('bgm.command',{command:'pause'});}catch(e){}renderBgm();};
+    $('v23-bgm-volume').addEventListener('input',e=>{
+      const volume=Math.max(0,Math.min(1,Number(e.target.value)||0));saveBgm({bgmVolume:volume});
+      request('bgm.command',{command:'volume',volume}).catch(()=>{});});
+    const openSettingsBgm=()=>openBgm(true);
+    if($('btn-bgm-open'))$('btn-bgm-open').onclick=openSettingsBgm;
+    if($('btn-perm-mic'))$('btn-perm-mic').onclick=async()=>{
+      const st=$('perm-mic-status');
+      try{await request('record.start');await request('record.cancel');if(st)st.textContent='麦克风可用';}
+      catch(e){if(st)st.textContent=e.message||'麦克风不可用，请在系统设置中允许';}};
+    if($('btn-perm-photo'))$('btn-perm-photo').onclick=()=>{
+      const st=$('btn-perm-photo');st.textContent='已说明';
+      IOSBridge.toast('发图片、换头像时系统会弹出照片选择器，无需预先授权');};
+    request('notifications.status').then(allowed=>{
+      const st=$('perm-notif-status');if(st)st.textContent=allowed?'通知已开启':'通知未开启，主动消息与来电提醒可能收不到';
+      const b=$('btn-perm-notif');if(b&&allowed){b.textContent='已开启';b.disabled=true;}
+    }).catch(()=>{});
+    let touchX=null,touchY=null;
+    const home=$('screen-home');
+    home.addEventListener('touchstart',e=>{touchX=e.touches[0].clientX;touchY=e.touches[0].clientY;},{passive:true});
+    home.addEventListener('touchend',e=>{
+      if(touchX==null)return;const dx=e.changedTouches[0].clientX-touchX,dy=e.changedTouches[0].clientY-touchY;
+      touchX=touchY=null;
+      if(Math.abs(dx)>56&&Math.abs(dx)>Math.abs(dy)*1.4){
+        const i=V23_CHARS.findIndex(c=>c.id===v23Char);
+        v23Char=V23_CHARS[(i+(dx<0?1:V23_CHARS.length-1))%V23_CHARS.length].id;renderV23Home();
+      }else if(dy<-72&&Math.abs(dy)>Math.abs(dx)*1.4&&!$('v23-drawer').classList.contains('open'))openDrawer(true);
+    },{passive:true});
+    document.addEventListener('keydown',e=>{if(e.key==='Escape'){openDrawer(false);openBgm(false);}});
+    new MutationObserver(()=>{if(home.classList.contains('active'))renderV23Home();})
+      .observe(home,{attributes:true,attributeFilter:['class']});
+    window.HomeCardVideos?.setCovered(true);
+    renderV23Home();
+  }
+
+  buildSettings();applyAppearance();buildV23();
 })();

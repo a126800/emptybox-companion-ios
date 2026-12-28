@@ -300,6 +300,19 @@
     toast._t = setTimeout(() => { el.hidden = true; }, 2800);
   }
   function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
+  const V23_SVG={
+    play:'<svg class="v23-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>',
+    pause:'<svg class="v23-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>',
+    mic:'<svg class="v23-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
+    stop:'<svg class="v23-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>',
+    vol:'<svg class="v23-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3l5 4V6l-5 4H4z"/><path d="M15.5 9.5a4 4 0 0 1 0 5M18 7a7.5 7.5 0 0 1 0 10"/></svg>',
+    volOff:'<svg class="v23-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3l5 4V6l-5 4H4z"/><path d="M16 10l5 5M21 10l-5 5"/></svg>',
+    music:'<svg class="v23-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l10-2v11"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="15" r="2.5"/></svg>',
+    expand:'<svg class="v23-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg>',
+    shrink:'<svg class="v23-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5"/></svg>'};
+  function setIcon(id,svg,label){const el=$(id);if(!el)return;el.innerHTML=svg+(label?'<small>'+esc(label)+'</small>':'');}
+  function setVoiceIcon(){setIcon("voiceBtn",state.voiceOn?V23_SVG.vol:V23_SVG.volOff);
+    $("voiceBtn")?.setAttribute("aria-pressed",String(!!state.voiceOn));}
 
   function normalizeBirthday(value) {
     const text = String(value || "").trim();
@@ -570,17 +583,19 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
     }
   }
 
-  async function maybeProactive(forceCharacter) {
-    if (state.busy || state.proactiveBusy || !state.profile.proactive || !state.profile.apiKey) return;
+  async function maybeProactive(forceCharacter, force) {
+    if (state.busy || state.proactiveBusy) return;
+    if (!force && (!state.profile.proactive || !state.profile.apiKey)) return;
+    if (force && !state.profile.apiKey) { toast("先在设置里填写模型 API Key，他才能主动找你。"); return; }
     const character = forceCharacter || state.meta.lastChar || "load";
     if (!CHARACTERS[character]) return;
     const now = Date.now();
     const lastUser = state.meta.lastUser[character] || 0;
     const lastProactive = state.meta.lastProactive[character] || 0;
     const interval = 20 * 60 * 1000;
-    if (!lastUser && !(state.chats[character] || []).length) return;
-    if (now - lastUser < interval) return;
-    if (now - lastProactive < interval) return;
+    if (!force && !lastUser && !(state.chats[character] || []).length) return;
+    if (!force && now - lastUser < interval) return;
+    if (!force && now - lastProactive < interval) return;
     state.proactiveBusy = true;
     // Mark the attempt now so a failed request does not retry every minute.
     state.meta.lastProactive[character] = now;
@@ -647,15 +662,25 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
     return out.join("\n\n");
   }
 
-  async function maybeJealousyIntrusion(other) {
-    if (!state.profile.jealousy || !state.profile.apiKey) return;
-    if (state.jealousyBusy || state.current !== other || other === "load") return;
-    if (!state.chats[other] || state.chats[other].length < 2) return;
+  async function maybeJealousyIntrusion(other, force) {
+    if (!force && (!state.profile.jealousy || !state.profile.apiKey)) return;
+    if (state.jealousyBusy || state.current !== other) return;
+    if (other === "load") {
+      if (force) showIntruder("……你们都在这里。\n那就当着我的面，把话说完。");
+      return;
+    }
+    if (!force && (!state.chats[other] || state.chats[other].length < 2)) return;
     const now = Date.now();
     const last = state.meta.lastJealousy[other] || 0;
-    if (now - last < 90 * 1000) return;
+    if (!force && now - last < 90 * 1000) return;
     const count = state.meta.jealousyCount[other] || 0;
-    if (count < 2) return;
+    if (!force && count < 2) return;
+    if (!state.profile.apiKey) {
+      const text = "……你刚才，在跟谁说话？\n看着我。跟我走，还是留在这里？";
+      state.chats[other].push({ role: "assistant", text, speaker: "load", ts: now });
+      state.meta.lastJealousy[other] = now; saveChats(); saveJSON(META_KEY, state.meta);
+      showIntruder(text); renderMessages(); return;
+    }
     state.meta.jealousyCount[other] = 0;
     state.jealousyBusy = true;
     try {
@@ -716,17 +741,33 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
 
   function showIntruder(text) {
     const box = $("intruder");
-    $("intruderText").textContent = plainDialogue(text, "load") || "……";
-    $("intruderStay").textContent = state.current === "zj" ? "留在左见这里" : "留在林创这里";
+    const lines = (plainDialogue(text, "load") || "……").split(/\n+/).filter(Boolean);
+    $("intruderStay").textContent = state.current === "load" ? "留在这里" :
+      state.current === "zj" ? "留在左见这里" : "留在林创这里";
+    $("intruderGo").textContent = state.current === "load" ? "跟他走" : "跟 Load 走";
     $("intruderSprite").src = intruderSprite();
+    const others = ["zj", "lc"].filter((id) => id !== state.current);
+    if ($("intruderLeft")) $("intruderLeft").src = "full/" + (others[0] || "zj") + "_normal.webp";
+    if ($("intruderRight")) $("intruderRight").src = "full/" + (others[1] || "lc") + "_normal.webp";
     box.hidden = false;
+    const target = $("intruderText"); target.textContent = lines[0] || "……";
+    clearInterval(showIntruder._lineTimer);
+    let shown = 1;
+    if (lines.length > 1) {
+      showIntruder._lineTimer = setInterval(() => {
+        if (box.hidden || shown >= lines.length) { clearInterval(showIntruder._lineTimer); return; }
+        target.textContent += "\n" + lines[shown++];
+      }, 900);
+    }
+    if (navigator.vibrate) { try { navigator.vibrate(35); } catch (e) {} }
     clearTimeout(showIntruder._timer);
     showIntruder._timer = setTimeout(() => { box.hidden = true; }, 120000);
   }
 
   function takePlayerToLoad() {
     const other = state.current;
-    if (!other || other === "load") return;
+    if (!other) return;
+    if (other === "load") { $("intruder").hidden = true; clearTimeout(showIntruder._timer); toast("他把你留在了身边。"); return; }
     const line = plainDialogue($("intruderText").textContent || "", "load") || "……跟我走。";
     $("intruder").hidden = true;
     clearTimeout(showIntruder._timer);
@@ -914,10 +955,20 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
     } catch (e) {}
   }
 
+  // v2.3 speaking breathing-light: counter so overlapping typing/reveal/TTS
+  // keep the glow until the last source ends.
+  let glowCount = 0;
+  function speakingGlow(on, character) {
+    if (on) { glowCount += 1; if (character) document.body.dataset.speakingChar = character; document.body.classList.add("v23-speaking"); }
+    else { glowCount = Math.max(0, glowCount - 1); if (!glowCount) document.body.classList.remove("v23-speaking"); }
+  }
+  function pulseGlow(character, ms) { speakingGlow(true, character); setTimeout(() => speakingGlow(false), ms || 2400); }
+
   function stopVoice() {
     voicePipeline.stop();
     window.IOSCompanion?.request('voice.stop').catch(()=>{});
     state.voiceRun += 1;
+    glowCount = 0; document.body.classList.remove("v23-speaking");
     stopLipSync();
     if (state.audio) {
       try { state.audio.pause(); } catch (e) {}
@@ -1071,7 +1122,8 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
   function playUrl(url, character) {
     if(window.IOSCompanion&&String(url).startsWith('data:audio/')){
       state.lastVoiceUrl=url;$("replayVoice").hidden=false;if(character)startLipSync(character);
-      return IOSCompanion.request('voice.play',{data:url.split(',')[1]}).finally(()=>stopLipSync());
+      speakingGlow(true, character);
+      return IOSCompanion.request('voice.play',{data:url.split(',')[1]}).finally(()=>{ stopLipSync(); speakingGlow(false); });
     }
     return new Promise((resolve, reject) => {
       // Use a fresh element for every line. Reusing one <audio> can replay the
@@ -1080,16 +1132,17 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
       state.audio = audio;
       audio.loop = false;
       audio.volume = 1;
-      const beginLip = () => { if (character) startLipSync(character); };
+      let glowOn = false; const beginLip = () => { if (character) startLipSync(character); if (!glowOn) { glowOn = true; speakingGlow(true, character); } };
+      const endGlow = () => { if (glowOn) { glowOn = false; speakingGlow(false); } };
       audio.onplaying = beginLip;
       audio.onplay = beginLip;
       audio.onended = () => {
-        stopLipSync();
+        stopLipSync(); endGlow();
         if (state.audio === audio) state.audio = null;
         resolve();
       };
       audio.onerror = () => {
-        stopLipSync();
+        stopLipSync(); endGlow();
         if (state.audio === audio) state.audio = null;
         reject(new Error("音频解码失败。"));
       };
@@ -1099,7 +1152,7 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
       audio.play().then(() => {
         beginLip();
       }).catch(() => {
-        stopLipSync();
+        stopLipSync(); endGlow();
         reject(new Error("浏览器拦截了播放，点右上角 ▶ 可重播这一句。"));
       });
     });
@@ -1276,7 +1329,7 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
   }
 
   function preloadAllExpressions() {
-    for (const character of ["load", "zj", "lc"]) {
+    for (const character of [state.current || "load"]) {
       const cfg = LOOKS[character];
       if (!cfg) continue;
       const keys = new Set(Object.values(EMO_MAP[character] || {}));
@@ -1919,7 +1972,7 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
       return;
     }
     mini.hidden = false;
-    $("miniToggle").textContent = data.playing ? "❚❚" : "▶";
+    $("miniToggle").innerHTML = data.playing ? V23_SVG.pause : V23_SVG.play;
     $("miniTitle").textContent = data.title || "一起听歌";
     $("miniMeta").textContent = "和 " + (data.char || "Load") + " 一起听了 " +
       formatListenTime(data.time || 0);
@@ -1955,7 +2008,7 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "music-item" + (state.profile.bgm === track.id ? " active" : "");
-      btn.innerHTML = `<span>${esc(track.name)}</span><small>${track.id.startsWith("19") || track.id.startsWith("20") || track.id.startsWith("28") || track.id.startsWith("29") ? "角色曲" : "原版 BGM"}</small>`;
+      btn.innerHTML = V23_SVG.music + `<span>${esc(track.name)}</span><small>${track.id.startsWith("19") || track.id.startsWith("20") || track.id.startsWith("28") || track.id.startsWith("29") ? "角色曲" : "原版 BGM"}</small>`;
       btn.addEventListener("click", () => playBgm(track.id));
       list.appendChild(btn);
     }
@@ -1963,6 +2016,12 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
     $("musicNow").textContent = current ? ($("bgm").paused ? "已暂停：" : "正在播放：") + current.name : "未选择";
     $("bgmVolume").value = String(state.profile.bgmVolume);
     $("bgmToggle").textContent = $("bgm").paused ? "播放" : "暂停";
+  }
+
+  function clearBgm() {
+    const audio = $("bgm"); try { audio.pause(); } catch (e) {}
+    state.profile.bgm = ""; saveJSON(PROFILE_KEY, state.profile);
+    renderMusicPanel(); toast("已清除背景音乐选择");
   }
 
   function playBgm(id) {
@@ -2214,7 +2273,7 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
     const exit = $("artExit");
     const artLook = $("artLook");
     if (btn) {
-      btn.textContent = full ? "▣" : "⛶";
+      btn.innerHTML = full ? V23_SVG.shrink : V23_SVG.expand;
       btn.title = full ? "切换为顶部小窗" : "切换为立绘全屏";
     }
     if (exit) exit.hidden = !active;
@@ -2258,7 +2317,8 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
     $("replayVoice").hidden = true;
     saveJSON(META_KEY, state.meta);
     state.voiceOn = Boolean(state.profile.voiceEnabled && state.profile.minimaxKey);
-    $("voiceBtn").textContent = state.voiceOn ? "🔊" : "🔇";
+    setVoiceIcon();
+    document.body.dataset.char = character;
     const c = CHARACTERS[character];
     $("screen-home").hidden = true;
     $("screen-date").hidden = true;
@@ -2269,7 +2329,13 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
     $("backBtn").hidden = false;
     applySpriteMode();
     $("chatName").textContent = c.name;
-    $("chatSub").textContent = c.sub + " · 一对一单聊";
+    if ($("chatSubText")) $("chatSubText").textContent = "在线 · " + c.sub;
+    else $("chatSub").textContent = c.sub + " · 一对一单聊";
+    if ($("chatAvatar")) {
+      const custom = state.profile.charAvatars && state.profile.charAvatars[character];
+      $("chatAvatar").src = custom || ("sprites/" + character + "_normal.webp");
+      $("chatAvatar").alt = c.name;
+    }
     $("stageName").textContent = c.name;
     document.documentElement.style.setProperty("--character-color", `var(--${character})`);
     if (!state.chats[character]) state.chats[character] = [];
@@ -2384,7 +2450,7 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
     const heldAction = (spoken.find((s) => s.action) || {}).action || "";
     setSprite(character, heldEmotion);
     setAction(heldAction);
-    $("sprite").classList.add("talking");
+    $("sprite").classList.add("talking"); speakingGlow(true, character);
     for (const seg of segs) {
       if (state.current !== character || $("screen-chat").hidden) break;
       const row = messageRow("assistant", character);
@@ -2393,7 +2459,7 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
       box.scrollTop = box.scrollHeight;
       await sleep(700);
     }
-    $("sprite").classList.remove("talking");
+    $("sprite").classList.remove("talking"); speakingGlow(false);
   }
 
   async function send() {
@@ -2439,11 +2505,12 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
     typing.className = "typing";
     typing.innerHTML = `<span>${esc(CHARACTERS[character].name)} 正在输入</span><i></i><i></i><i></i>`;
     $("messages").appendChild(typing);
+    speakingGlow(true, character);
     $("messages").scrollTop = $("messages").scrollHeight;
 
     try {
       const reply = await askAI(character);
-      typing.remove();
+      typing.remove(); speakingGlow(false);
       history.push({ role: "assistant", text: reply, ts: Date.now() });
       saveChats();
       await animateAndSpeak(character,reply);
@@ -2458,7 +2525,7 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
         if (state.profile.jealousy) setTimeout(() => maybeJealousyIntrusion(character), 900);
       }
     } catch (err) {
-      typing.remove();
+      typing.remove(); speakingGlow(false);
       const el = document.createElement("div");
       el.className = "msg load";
       el.innerHTML = `<div class="who">!</div><div class="bubble"></div>`;
@@ -2712,20 +2779,20 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
   }
 
   async function stopRecording() {
-    state.recording=false;await IOSCompanion.recordCancel();$("micBtn").textContent="🎙";$("micBtn").classList.remove("recording");
+    state.recording=false;await IOSCompanion.recordCancel();setIcon("micBtn",V23_SVG.mic);$("micBtn").classList.remove("recording");
   }
 
   async function toggleRecording() {
     if (state.recording) {
       clearTimeout(state.recordLimit);
-      state.recording=false;$("micBtn").textContent="🎙";$("micBtn").classList.remove("recording");
+      state.recording=false;setIcon("micBtn",V23_SVG.mic);$("micBtn").classList.remove("recording");
       try {
         const wav=await IOSCompanion.recordStop();toast("正在识别语音……");
         const text=await transcribeVoice(wav);if(!text)throw new Error("没有识别到内容");
         $("input").value=text;$("input").focus();
       }catch(error){toast(error.message||"录音识别失败");}return;
     }
-    try {await IOSCompanion.recordStart();state.recording=true;$("micBtn").textContent="■";$("micBtn").classList.add("recording");clearTimeout(state.recordLimit);state.recordLimit=setTimeout(()=>{if(state.recording){toast("单句最长约25秒，正在识别……");toggleRecording();}},25000);}
+    try {await IOSCompanion.recordStart();state.recording=true;setIcon("micBtn",V23_SVG.stop);$("micBtn").classList.add("recording");clearTimeout(state.recordLimit);state.recordLimit=setTimeout(()=>{if(state.recording){toast("单句最长约25秒，正在识别……");toggleRecording();}},25000);}
     catch(error){toast(error.message||"麦克风不可用");}
   }
 
@@ -2846,9 +2913,10 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
     if (box) box.hidden = true;
   }
 
-  function showIncomingCall(character, reason) {
+  function showIncomingCall(character, reason, force) {
     if (!CHARACTERS[character] || callState.active || incomingState.active) return;
-    if (!state.profile.proactive || !state.profile.proactiveCalls) return;
+    if (!force && (!state.profile.proactive || !state.profile.proactiveCalls)) return;
+    document.body.dataset.char = character;
     if (document.visibilityState !== "visible") return;
     const lines = (INCOMING_LINES[character] || INCOMING_LINES.load)[reason] || INCOMING_LINES.load.longing;
     incomingState.active = true;
@@ -2907,6 +2975,10 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
   }
 
   async function callSpeak(character, text) {
+    speakingGlow(true, character);
+    try { await callSpeakInner(character, text); } finally { speakingGlow(false); }
+  }
+  async function callSpeakInner(character, text) {
     const display = segmentsOf(text, character).filter((s) => !s.narrate)
       .map((s) => s.text).join("\n").trim();
     if (!display) return;
@@ -2935,11 +3007,12 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
 
   async function callStopRecorder() {
     if(!callState.recorder)return;callState.recorder=null;clearTimeout(callState.recordLimit);
+    setIcon("callTalk", V23_SVG.mic, "说话"); $("callTalk").classList.remove("speaking");
     try {const wav=await IOSCompanion.recordStop();if(callState.active)await callProcessVoice(wav);}catch(error){if(callState.active)callSetStatus(error.message);}
   }
   async function callStartRecorder() {
     if(!callState.active||callState.processing||callState.recorder)return;
-    try {await IOSCompanion.recordStart();callState.recorder={state:'recording'};$("callTalk").textContent="说完了";clearTimeout(callState.recordLimit);callState.recordLimit=setTimeout(()=>{if(callState.active&&callState.recorder){callState.speaking=false;callSetStatus("单句最长约25秒，正在识别……");callStopRecorder();}},25000);}
+    try {await IOSCompanion.recordStart();callState.recorder={state:'recording'};setIcon("callTalk",V23_SVG.stop,"说完了");$("callTalk").classList.add("speaking");clearTimeout(callState.recordLimit);callState.recordLimit=setTimeout(()=>{if(callState.active&&callState.recorder){callState.speaking=false;callSetStatus("单句最长约25秒，正在识别……");callStopRecorder();}},25000);}
     catch(error){callSetStatus(error.message);}
   }
   async function callProcessVoice(blob) {
@@ -3045,10 +3118,12 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
     const callFallback = characterAvatarFallback(character);
     setImageWithFallback($("callAvatar"), callPrimary, callFallback);
     setImageWithFallback($("callBg"), callPrimary, callFallback);
-    $("callTalk").textContent = "说话";
+    setIcon("callTalk", V23_SVG.mic, "说话"); $("callTalk").classList.remove("speaking");
     $("callMute").classList.remove("off");
-    $("callMute").textContent = "🎙";
+    setIcon("callMute", V23_SVG.mic, "静音");
     $("callSpeaker").classList.remove("off");
+    setIcon("callSpeaker", V23_SVG.vol, "免提");
+    document.body.dataset.char = character;
     $("callTranscript").innerHTML = "";
     $("callTimer").textContent = "00:00";
     $("callQuality").textContent = "正在连接";
@@ -3097,7 +3172,7 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
       callStopRecorder();
     }
     $("callMute").classList.toggle("off", callState.muted);
-    $("callMute").textContent = callState.muted ? "🔇" : "🎙";
+    setIcon("callMute", callState.muted ? V23_SVG.volOff : V23_SVG.mic, callState.muted ? "已静音" : "静音");
     callSetStatus(callState.muted ? "已静音" : "我在听");
   }
 
@@ -3165,8 +3240,8 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
     $("lookBody").addEventListener("click", (e) => {
       const el = e.target.closest(".chip");
       if (!el) return;
-      if (el.dataset.outfit) setLook("outfit", el.dataset.outfit);
-      if (el.dataset.bg) setLook("bg", el.dataset.bg);
+      if (el.dataset.outfit) { setLook("outfit", el.dataset.outfit); toast("已换装：" + el.textContent.trim()); }
+      if (el.dataset.bg) { setLook("bg", el.dataset.bg); toast("已换场景：" + el.textContent.trim()); }
     });
     if ($("lockOverlayPerm")) {
       $("lockOverlayPerm").addEventListener("click", () => {
@@ -3263,7 +3338,7 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
       }
       state.voiceOn = !state.voiceOn;
       state.profile.voiceEnabled=state.voiceOn;saveJSON(PROFILE_KEY,state.profile);
-      $("voiceBtn").textContent = state.voiceOn ? "🔊" : "🔇";
+      setVoiceIcon();
       if (!state.voiceOn) stopVoice();
       toast(state.voiceOn ? "配音已开启" : "配音已关闭");
     });
@@ -3329,6 +3404,27 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
       toast("已恢复默认聊天背景");
     });
     $("callBtn").addEventListener("click", () => startCall());
+    if ($("chatCallBtn")) $("chatCallBtn").addEventListener("click", () => startCall());
+    if ($("bgmClear")) $("bgmClear").addEventListener("click", clearBgm);
+    if ($("sprite")) $("sprite").addEventListener("click", () => {
+      if (!state.profile.spriteFull) toggleSpriteMode();
+    });
+    if ($("chatTools")) $("chatTools").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-tool]"); if (!btn) return;
+      const tool = btn.dataset.tool;
+      if (tool === "sticker") $("stickerBtn").click();
+      else if (tool === "memory") openMemoryPanel();
+      else if (tool === "look") $("lookBtn").click();
+      else if (tool === "listen") openListenOverlay();
+      else if (tool === "fullscreen") { if (!state.profile.spriteFull) toggleSpriteMode(); }
+      else if (tool === "date") { dateState.character = state.current; showTab("date"); }
+      else if (tool === "voice") toggleRecording();
+      else if (tool === "sleep") location.href = "sleep.html";
+      else if (tool === "proactive") maybeProactive(state.current, true);
+      else if (tool === "shura") maybeJealousyIntrusion(state.current, true);
+      else if (tool === "incoming") showIncomingCall(state.current, "longing", true);
+      else if (tool === "music") $("musicBtn").click();
+    });
     $("photoBtn").addEventListener("click", () => $("imageInput").click());
     $("stickerBtn").addEventListener("click", (event) => {
       event.stopPropagation();
@@ -3366,6 +3462,7 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
       }
       if (callState.recorder) {
         callState.speaking = false;
+        setIcon("callTalk", V23_SVG.mic, "说话"); $("callTalk").classList.remove("speaking");
         callStopRecorder();
       } else {
         callState.speaking = true;
@@ -3380,7 +3477,7 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
     $("callSpeaker").addEventListener("click", () => {
       const btn = $("callSpeaker");
       const off = btn.classList.toggle("off");
-      btn.textContent = off ? "🔈" : "🔊";
+      setIcon("callSpeaker", off ? V23_SVG.volOff : V23_SVG.vol, off ? "已关免提" : "免提");
       IOSCompanion.request("audio.speaker",{enabled:!off}).then(()=>toast(off ? "已关闭免提" : "已打开免提")).catch(e=>toast(e.message));
     });
     $("imageInput").addEventListener("change", (e) => {
@@ -3558,6 +3655,7 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
       b.appendChild(img); b.appendChild(strong); b.appendChild(small);
       b.onclick = () => {
         dateState.character = id;
+        document.body.dataset.char = id;
         dateRenderChars();
         dateRenderPlaces();
       };
@@ -3844,14 +3942,33 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
     saveJSON(GROUP_KEY, groupChat);
   }
 
+  function renderGroupMembers(speaking) {
+    const box = $("groupMembers"); if (!box) return;
+    box.innerHTML = "";
+    for (const id of ["load", "zj", "lc"]) {
+      const item = document.createElement("div");
+      item.className = "v23-member" + (speaking === id ? " speaking" : "");
+      item.dataset.char = id;
+      const img = document.createElement("img");
+      img.alt = ""; img.loading = "lazy"; img.decoding = "async";
+      const custom = state.profile.charAvatars && state.profile.charAvatars[id];
+      img.src = custom || ("sprites/" + id + "_normal.webp");
+      const dot = document.createElement("span"); dot.className = "v23-online-dot";
+      const name = document.createElement("span"); name.textContent = groupName(id);
+      item.append(img, dot, name); box.appendChild(item);
+    }
+  }
+
   function renderGroup() {
     groupSeed();
+    renderGroupMembers();
     const box = $("groupMessages");
     if (!box) return;
     box.innerHTML = "";
     for (const msg of groupChat) {
       const row = document.createElement("div");
       row.className = "group-msg " + (msg.role === "user" ? "user" : "");
+      if (msg.role === "assistant") row.dataset.author = msg.author || "load";
       if (msg.role === "assistant") {
         const img = document.createElement("img");
         img.src = "full/" + (msg.author || "load") + "_normal.webp";
@@ -3864,6 +3981,10 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
         const who = document.createElement("span");
         who.className = "group-who";
         who.textContent = groupName(msg.author);
+        if (msg.author === "load" && /跟谁|吃醋|看着我|不许|别走/.test(msg.text || "")) {
+          const tag = document.createElement("span"); tag.className = "v23-shura-tag"; tag.textContent = "修罗场";
+          who.appendChild(tag);
+        }
         bubble.appendChild(who);
       } else if (msg.target && msg.target !== "group") {
         const who = document.createElement("span");
@@ -3983,13 +4104,15 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
     }
     for (let i = 0; i < list.length; i++) {
       const item = list[i];
+      renderGroupMembers(item.author); speakingGlow(true, item.author);
       showGroupTyping(groupName(item.author) + "正在输入");
       await new Promise((resolve) => setTimeout(resolve, 650 + Math.random() * 500 + i * 250));
       groupChat.push({ role: "assistant", author: item.author, text: item.text, ts: Date.now() });
       saveJSON(GROUP_KEY, groupChat);
-      renderGroup();
+      renderGroup(); speakingGlow(false);
     }
     showGroupTyping("");
+    renderGroupMembers();
     groupBusy = false;
     $("groupSend").disabled = false;
   }
@@ -4074,9 +4197,15 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
     const route=location.hash.slice(1)||'home';
     if(route==='group')openGroup();
     else if(route==='date')showTab(route);
+    else if(route.startsWith('date-')&&CHARACTERS[route.slice(5)]){dateState.character=route.slice(5);document.body.dataset.char=dateState.character;showTab('date');}
     else if(route==='listen')openListenOverlay();
     else if(route==='sleep')location.href='sleep.html';
     else if(route.startsWith('chat-')&&CHARACTERS[route.slice(5)])openChat(route.slice(5));
+    else if(route.startsWith('call-')&&CHARACTERS[route.slice(5)]){openChat(route.slice(5));startCall();}
+    else if(route.startsWith('memory-')&&CHARACTERS[route.slice(7)]){openChat(route.slice(7));openMemoryPanel();}
+    else if(route.startsWith('look-')&&CHARACTERS[route.slice(5)]){openChat(route.slice(5));renderLookPanel();$("lookPanel").hidden=false;}
+    else if(route.startsWith('voice-')&&CHARACTERS[route.slice(6)]){openChat(route.slice(6));toggleRecording();}
+    else if(route.startsWith('sticker-')&&CHARACTERS[route.slice(8)]){openChat(route.slice(8));$("stickerPanel").hidden=false;$("stickerBtn").setAttribute("aria-expanded","true");}
     document.querySelectorAll('#lockSection,#usageRow,#usagePerm,#usageTest,#usageStatus,#batteryPerm').forEach(n=>{n.hidden=true;n.setAttribute('inert','');});
     const background=$('f-background')?.closest('label');if(background)background.lastChild.textContent=' 后台消息（iOS 系统调度，不保证固定间隔）';
     $('f-key')?.removeAttribute('required');

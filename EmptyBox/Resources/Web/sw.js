@@ -1,5 +1,5 @@
-const CACHE = 'emptybox-daily-v3';
-const CORE = ['./', './index.html', './css/style.css', './js/store.js', './js/ai.js', './js/engine.js', './js/app.js', './data/characters.js', './data/player.js', './data/assets.js'];
+const CACHE = 'emptybox-daily-v4';
+const CORE = ['./', './index.html', './css/style.css', './css/v23.css', './js/store.js', './js/ai.js', './js/engine.js', './js/app.js', './data/characters.js', './data/player.js', './data/assets.js'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).then(() => self.skipWaiting()));

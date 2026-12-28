@@ -16,7 +16,7 @@
  const stateLabel=scene.querySelector('#tp-status');stateLabel.hidden=true;
  who.append(portraitName,sceneTitle,stateLabel);
  const modeButton=document.createElement('button');modeButton.id='tp-mode';modeButton.type='button';modeButton.hidden=true;modeButton.setAttribute('aria-label','切换横竖屏模式');
- const menuButton=document.createElement('button');menuButton.id='tp-menu';menuButton.type='button';menuButton.textContent='⚙';menuButton.setAttribute('aria-label','场景菜单');
+ const menuButton=document.createElement('button');menuButton.id='tp-menu';menuButton.type='button';menuButton.innerHTML='<svg class="v23-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg>';menuButton.setAttribute('aria-label','场景菜单');
  for(const b of [closeButton,historyButton,menuButton])b.className='icon-btn ghost';
  const auto=scene.querySelector('#tp-auto'),backgroundsButton=scene.querySelector('#tp-backgrounds');auto.hidden=true;backgroundsButton.hidden=true;
  header.replaceChildren(closeButton,who,historyButton,menuButton,auto,backgroundsButton,modeButton);
@@ -48,7 +48,7 @@
   portraitName.textContent=S.CAST[cid].name;scene.style.setProperty('--tp-name-color',CHARACTERS[cid]?.color||'var(--accent-2)');
  }
  function clock(){const time=ConversationClock.snapshot().time;$('tp-title').textContent=backgroundName+' · '+time;}
- function appearanceMode(){scene.dataset.mode=mode;modeButton.textContent=mode==='portrait'?'横屏':'竖屏';const isPortrait=mode==='portrait';$('tp-close').textContent='‹';$('tp-close').setAttribute('aria-label',isPortrait?'退出修罗场':'结束修罗场');$('tp-history').textContent='☰';$('tp-history').setAttribute('aria-label','修罗场历史');$('tp-send').setAttribute('aria-label','发送');focusActor(focusCharacter);clock();}
+ function appearanceMode(){scene.dataset.mode=mode;modeButton.textContent=mode==='portrait'?'横屏':'竖屏';const isPortrait=mode==='portrait';$('tp-close').textContent='‹';$('tp-close').setAttribute('aria-label',isPortrait?'退出修罗场':'结束修罗场');$('tp-history').innerHTML='<svg class="v23-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';$('tp-history').setAttribute('aria-label','修罗场历史');$('tp-send').setAttribute('aria-label','发送');focusActor(focusCharacter);clock();}
  const labels={idle:'等待开始',generating:'正在生成回复',waiting:'文字已到达 · 等待日语配音',playing:'正在说话',paused:'已暂停',failed:'此步骤失败',ended:'本场已结束'};
  function notice(text){$('tp-status').textContent=text;$('tp-portrait-status').textContent=text;if(modal.open){let feedback=$('tp-panel-feedback');if(!feedback){feedback=document.createElement('p');feedback.id='tp-panel-feedback';feedback.setAttribute('role','status');$('tp-panel-body').prepend(feedback);}feedback.textContent=text;}}
  function render(snapshot){

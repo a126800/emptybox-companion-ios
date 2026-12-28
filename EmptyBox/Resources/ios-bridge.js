@@ -74,7 +74,7 @@
     }
   };
   window.NativeBridge = {
-    appVersion: () => '2.2.2-ios', hasNotifications: () => state.notifications,
+    appVersion: () => '2.3-ios', hasNotifications: () => state.notifications,
     requestNotifications: () => notify('notifications.request'), testNotification: () => notify('notifications.test'),
     syncContext: json => { notify('context', { json }); flush(); },
     takePendingMessages: () => JSON.stringify(state.messages.splice(0)),

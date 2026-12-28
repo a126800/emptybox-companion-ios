@@ -1,9 +1,10 @@
-const CACHE = "emptybox-pwa-v74";
+const CACHE = "emptybox-pwa-v75";
 const ASSETS = [
   "./",
   "index.html",
   "listen.html",
   "styles.css",
+  "../css/v23.css",
   "app.js",
   "manifest.webmanifest",
   "icon-192.png",
