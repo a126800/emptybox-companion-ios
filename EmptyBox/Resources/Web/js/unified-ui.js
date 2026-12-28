@@ -214,16 +214,22 @@
     }
     renderBgm();
   }
+  // Generation counters cancel stale close timers/rAFs when a panel is
+  // reopened within the 380ms close window; otherwise the old timer can set
+  // hidden=true after reopening, leaving an open-but-invisible drawer.
+  let drawerGen=0,bgmGen=0,drawerHideTimer=null,bgmHideTimer=null;
   function openDrawer(open){
     const drawer=$('v23-drawer'),scrim=$('v23-scrim');if(!drawer)return;
-    if(open){drawer.hidden=false;requestAnimationFrame(()=>{drawer.classList.add('open');scrim.classList.add('open');});}
-    else{drawer.classList.remove('open');scrim.classList.remove('open');setTimeout(()=>{if(!drawer.classList.contains('open'))drawer.hidden=true;},380);}
+    const gen=++drawerGen;clearTimeout(drawerHideTimer);
+    if(open){drawer.hidden=false;requestAnimationFrame(()=>{if(gen!==drawerGen)return;drawer.hidden=false;drawer.classList.add('open');scrim.classList.add('open');});}
+    else{drawer.classList.remove('open');scrim.classList.remove('open');drawerHideTimer=setTimeout(()=>{if(gen===drawerGen&&!drawer.classList.contains('open'))drawer.hidden=true;},380);}
   }
   function openBgm(open){
     const panel=$('v23-bgm-panel'),scrim=$('v23-scrim');if(!panel)return;
-    if(open){renderBgm();panel.hidden=false;requestAnimationFrame(()=>{panel.classList.add('open');scrim.classList.add('open');});}
+    const gen=++bgmGen;clearTimeout(bgmHideTimer);
+    if(open){renderBgm();panel.hidden=false;requestAnimationFrame(()=>{if(gen!==bgmGen)return;panel.hidden=false;panel.classList.add('open');scrim.classList.add('open');});}
     else{panel.classList.remove('open');if(!$('v23-drawer')?.classList.contains('open'))scrim.classList.remove('open');
-      setTimeout(()=>{if(!panel.classList.contains('open'))panel.hidden=true;},380);}
+      bgmHideTimer=setTimeout(()=>{if(gen===bgmGen&&!panel.classList.contains('open'))panel.hidden=true;},380);}
   }
   function bgmProfile(){return profile();}
   function saveBgm(patch){Store.saveSettings({companionProfile:{...profile(),...patch}});save();}
