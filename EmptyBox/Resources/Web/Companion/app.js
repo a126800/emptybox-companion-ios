@@ -3964,8 +3964,13 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
       const custom = state.profile.charAvatars && state.profile.charAvatars[id];
       img.src = custom || ("sprites/" + id + "_normal.webp");
       const dot = document.createElement("span"); dot.className = "v23-online-dot";
-      const name = document.createElement("span"); name.textContent = groupName(id);
-      item.append(img, dot, name); box.appendChild(item);
+      const copy = document.createElement("span"); copy.className = "v23-member-copy";
+      const name = document.createElement("strong"); name.textContent = groupName(id);
+      const place = document.createElement("small");
+      place.textContent = { load: "图书馆", zj: "排练完", lc: "画室" }[id] || "";
+      copy.append(name, place);
+      const ava = document.createElement("span"); ava.className = "v23-member-ava"; ava.append(img, dot);
+      item.append(ava, copy); box.appendChild(item);
     }
   }
 
@@ -4079,16 +4084,21 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
     } catch (e) { return []; }
   }
 
-  function showGroupTyping(text) {
+  function showGroupTyping(text, author) {
     const el = $("groupTyping");
     if (!el) return;
-    if (!text) { el.hidden = true; el.innerHTML = ""; return; }
+    if (!text) { el.hidden = true; el.innerHTML = ""; el.removeAttribute("data-author"); return; }
     el.hidden = false;
+    el.dataset.author = author || "load";
     el.innerHTML = "";
-    el.appendChild(document.createTextNode(text + " "));
+    const img = document.createElement("img");
+    img.src = "sprites/" + (author || "load") + "_normal.webp"; img.alt = "";
+    const bub = document.createElement("span"); bub.className = "group-typing-bub";
+    bub.appendChild(document.createTextNode(text + " "));
     const dots = document.createElement("span");
     dots.className = "dots";
-    el.appendChild(dots);
+    bub.appendChild(dots);
+    el.append(img, bub);
   }
 
   async function groupSend() {
@@ -4115,7 +4125,7 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
     for (let i = 0; i < list.length; i++) {
       const item = list[i];
       renderGroupMembers(item.author); speakingGlow(true, item.author);
-      showGroupTyping(groupName(item.author) + "正在输入");
+      showGroupTyping(groupName(item.author) + "正在输入…", item.author);
       await new Promise((resolve) => setTimeout(resolve, 650 + Math.random() * 500 + i * 250));
       groupChat.push({ role: "assistant", author: item.author, text: item.text, ts: Date.now() });
       saveJSON(GROUP_KEY, groupChat);
@@ -4172,14 +4182,18 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
     });
     $("groupEntry").addEventListener("click", openGroup);
     $("groupBack").addEventListener("click", renderHome);
+    const gs = $("groupShura");
+    if (gs) gs.addEventListener("click", () => { openChat(state.current || "load"); showIntruder("喂。聊这么久了，也看看我啊——走，我带你去听新歌。"); });
     $("groupTargets").addEventListener("click", (e) => {
       const b = e.target.closest("button[data-target]");
       if (!b) return;
       groupTarget = b.dataset.target;
       $("groupTargets").querySelectorAll("button").forEach((x) => x.classList.toggle("active", x === b));
+      $("screen-group").dataset.target = groupTarget;
+      renderGroupMembers(groupTarget === "group" ? null : groupTarget);
       $("groupInput").placeholder = groupTarget === "group"
-        ? "在群里说点什么……"
-        : "对" + groupName(groupTarget) + "说……";
+        ? "对全群说点什么……"
+        : "对" + groupName(groupTarget) + "说点什么……";
     });
     $("groupSend").addEventListener("click", groupSend);
     $("groupInput").addEventListener("keydown", (e) => {

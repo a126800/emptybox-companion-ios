@@ -342,5 +342,52 @@
     renderV23Home();
   }
 
+
+  /* build35: settings 36px colored icon rows (preview #page-settings) */
+  function decorateSettings(){
+    const ICONS=[
+      [/人设|称呼|名字|头像|资料/,'#7b5cff,#a04dff','<circle cx="12" cy="8" r="3.6"/><path d="M5 20c1.2-3.4 3.8-5 7-5s5.8 1.6 7 5"/>'],
+      [/生日/,'#e5484d,#ff7a59','<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>'],
+      [/喜好|喜欢|书|食物|水果|动物|运动|天气|无聊|愿望/,'#f59e0b,#ff8a3d','<path d="M12 20s-7-4.6-9.3-9C1.2 7.9 3.2 4.5 6.6 4.5c2 0 3.9 1.1 5.4 3 1.5-1.9 3.4-3 5.4-3 3.4 0 5.4 3.4 3.9 6.5C19 15.4 12 20 12 20z"/>'],
+      [/Key|接口|模型|连接/,'#2f6fd0,#22b8a8','<circle cx="8" cy="15" r="4.5"/><path d="M11.5 11.5 20 3M16 7l3 3"/>'],
+      [/配音|语音|试听|区域/,'#ff5c8a,#c86bff','<path d="M4 10v4h3l5 4V6l-5 4H4z"/><path d="M15.5 9.5a4 4 0 0 1 0 5M18 7a7.5 7.5 0 0 1 0 10"/>'],
+      [/主动|通知|消息|电话|睡觉|吃醋/,'#22c55e,#2ee6a8','<path d="M18 9a6 6 0 1 0-12 0c0 6-2 7-2 7h16s-2-1-2-7"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/>'],
+      [/记忆/,'#8b6cff,#38b6d8','<path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/>'],
+      [/CG|图鉴|图片|背景/,'#38b6d8,#7b5cff','<rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="M3 17l5-4 4 3 3-2 6 4"/>'],
+      [/音乐|选曲/,'#ff5a4e,#ff8a3d','<path d="M9 18V6l10-2v11"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="15" r="2.5"/>'],
+      [/权限|麦克风|照片|时长/,'#64748b,#94a3b8','<path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/>'],
+      [/外观|文字|显示|阅读/,'#a04dff,#ff5c8a','<circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M5 5l1.8 1.8M17.2 17.2 19 19M19 5l-1.8 1.8M6.8 17.2 5 19"/>'],
+      [/存档|数据|清空|重置|诊断|备份/,'#e5484d,#7b5cff','<ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>'],
+      [/关于/,'#7b5cff,#38b6d8','<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>']];
+    const pick=t=>ICONS.find(([re])=>re.test(t))||ICONS[0];
+    document.querySelectorAll('#unified-settings-body .group').forEach(g=>{
+      const h=g.querySelector(':scope>h3');
+      if(h&&!h.querySelector('.v23-set-ic')){
+        const[,grad,path]=pick(h.textContent);
+        const ic=document.createElement('span');ic.className='v23-set-ic';
+        ic.style.background='linear-gradient(135deg,'+grad+')';
+        ic.innerHTML='<svg class="v23-icon" viewBox="0 0 24 24" aria-hidden="true">'+path+'</svg>';
+        h.prepend(ic);
+      }
+      g.querySelectorAll(':scope>label, :scope>details>label').forEach(l=>{
+        if(l.querySelector('.v23-set-row'))return;
+        const text=[...l.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent.trim()).join('')||l.textContent.trim().slice(0,24);
+        if(!text)return;
+        const[,grad,path]=pick(text);
+        const row=document.createElement('span');row.className='v23-set-row';
+        row.innerHTML='<span class="v23-set-ic" style="background:linear-gradient(135deg,'+grad+')"><svg class="v23-icon" viewBox="0 0 24 24" aria-hidden="true">'+path+'</svg></span><span class="v23-set-copy"><strong></strong></span>';
+        row.querySelector('strong').textContent=text;
+        [...l.childNodes].filter(n=>n.nodeType===3).forEach(n=>n.remove());
+        l.prepend(row);l.classList.add('v23-set-label');
+      });
+    });
+  }
   buildSettings();applyAppearance();buildV23();
+  (function(){const body=$('unified-settings-body');if(!body||$('persona-settings-entry'))return;
+    const g=document.createElement('section');g.className='group';g.id='persona-settings-entry';
+    g.innerHTML='<h3>角色人设</h3><button type="button" class="v23-persona-row" id="btn-persona-settings"><span class="v23-set-ic" style="background:linear-gradient(135deg,#ff5c8a,#a04dff)"><svg class="v23-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg></span><span class="v23-set-copy"><strong>打开人设广场</strong><small>已自定义人设 · 点开进广场 / 编辑人设</small></span><span class="v23-set-val">›</span></button>';
+    body.prepend(g);
+    g.querySelector('#btn-persona-settings').onclick=()=>window.PersonaSquare?.open();
+  })();
+  decorateSettings();
 })();
