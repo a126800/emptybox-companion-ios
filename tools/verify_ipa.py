@@ -36,7 +36,7 @@ def verify(path):
         assert 'data-tab="moments"' not in companion and 'id="screen-moments"' not in companion, 'Removed Moments UI still packaged'
         assert 'neteaseLogin' in z.read('Payload/EmptyBox.app/Web/Companion/listen.html').decode('utf-8'), 'Music integration missing'
         assert 'listen-profile-request' in z.read('Payload/EmptyBox.app/Web/Companion/listen.html').decode('utf-8'), 'Listening profile handshake missing'
-        assert '作者：川野' in z.read('Payload/EmptyBox.app/Web/index.html').decode('utf-8') and '抖音号：83462624018' in z.read('Payload/EmptyBox.app/Web/index.html').decode('utf-8') and '同人二创·无偿分享·禁止倒卖！！' in z.read('Payload/EmptyBox.app/Web/index.html').decode('utf-8'), 'Requested About text missing'
+        assert '作者：川野' in z.read('Payload/EmptyBox.app/Web/index.html').decode('utf-8') and '抖音号：83462624018' in z.read('Payload/EmptyBox.app/Web/index.html').decode('utf-8') and '本软件为同人二创，无偿分享，禁止倒卖！！' in z.read('Payload/EmptyBox.app/Web/index.html').decode('utf-8'), 'Requested About text missing'
         about_html=z.read('Payload/EmptyBox.app/Web/index.html').decode('utf-8')
         assert '<span class="about-badge">v2.3</span>' in about_html and 'app-version' not in about_html, 'About v2.3 badge mismatch'
         assert '（构建' not in about_html and 'Load 会叫你 Lily，左见和林创会叫你川野。' not in about_html, 'Marked About text still present'

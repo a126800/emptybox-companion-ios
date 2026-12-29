@@ -15,7 +15,7 @@ final class EmptyBoxTests: XCTestCase {
         XCTAssertFalse(html.contains("Load 会叫你 Lily，左见和林创会叫你川野。"))
         XCTAssertTrue(html.contains("作者：川野"))
         XCTAssertTrue(html.contains("抖音号：83462624018"))
-        XCTAssertTrue(html.contains("同人二创·无偿分享·禁止倒卖！！"))
+        XCTAssertTrue(html.contains("本软件为同人二创，无偿分享，禁止倒卖！！"))
         XCTAssertTrue(html.contains("角色、立绘与剧情来自《Empty Box 空盒子》。"))
         XCTAssertTrue(html.contains("id=\"ob-name-load\" placeholder=\"例如：me\""))
         XCTAssertFalse(html.contains("placeholder=\"例如：Lily\""))

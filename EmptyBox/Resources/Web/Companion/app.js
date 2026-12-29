@@ -1372,6 +1372,7 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
         ? `outfits/${character}/${look.outfit}/${key}.webp`
         : `sprites/${character}_${key}.webp`);
     const img = $("sprite");
+    img.alt = (CHARACTERS[character]?.name || character) + "立绘";
     if (state.lip) stopLipSync();
     img.onerror = () => {
       img.onerror = null;

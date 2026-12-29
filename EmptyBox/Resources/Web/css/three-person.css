@@ -181,3 +181,8 @@ body.three-person-open>#app{visibility:hidden;pointer-events:none}
 
 /* Independent painted mouth layer with explicit layout size, including older WebKit. */
 .tp-mouth{display:block;z-index:2;box-sizing:content-box;max-width:none;max-height:none;transition:none!important;filter:none!important}
+
+/* Keyboard must never move/resize actors: no transform transition while typing. */
+#three-person-scene.tp-keyboard .tp-character{transition:none!important;animation:none!important}
+#three-person-scene[data-mode=landscape].tp-keyboard .tp-chat-panel{bottom:calc(var(--tp-height) - var(--tp-visible))}
+#three-person-scene[data-mode=landscape].tp-keyboard #tp-form{padding-bottom:2px}
