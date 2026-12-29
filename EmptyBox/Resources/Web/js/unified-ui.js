@@ -196,10 +196,10 @@
   function renderV23Home(){
     const home=$('screen-home');if(!home||!$('v23-sprite'))return;
     const c=v23Current();home.dataset.v23Char=c.id;
-    const sprite=$('v23-sprite'),src='Companion/full/'+c.id+'_normal.webp';
+    const sprite=$('v23-sprite'),src='assets/chars/'+({load:'load_home1',zj:'zuo_home',lc:'lin_home'}[c.id])+'/neutral.webp';
     if(sprite.getAttribute('src')!==src){sprite.src=src;sprite.classList.remove('v23-swap');void sprite.offsetWidth;sprite.classList.add('v23-swap');}
     sprite.alt=''; // decorative home stage (aria-hidden); a named alt duplicates the scene/chat sprite labels
-    $('v23-name').textContent=c.name;$('v23-line').textContent=c.line;
+    $('v23-name').textContent=c.name;$('v23-line').textContent=c.line;const mt=$('v23-meta-text');if(mt)mt.textContent='只属于你的 '+c.name;const wm=$('v23-watermark');if(wm)wm.textContent=c.name.toUpperCase();
     $('v23-greeting').textContent=v23Greeting();
     const who=$('v23-drawer-who');if(who)who.textContent=c.name;
     const wrap=$('v23-avatars');wrap.replaceChildren();
@@ -209,7 +209,7 @@
       const img=document.createElement('img');img.alt='';img.loading='lazy';img.decoding='async';
       img.src=profile().charAvatars?.[item.id]||'Companion/sprites/'+item.id+'_normal.webp';
       img.onerror=()=>{img.onerror=null;img.src='Companion/full/'+item.id+'_normal.webp';};
-      b.appendChild(img);b.onclick=()=>{v23Char=item.id;renderV23Home();};
+      b.appendChild(img);const lab=document.createElement('span');lab.className='v23-avatar-name';lab.textContent=item.name;b.appendChild(lab);b.onclick=()=>{v23Char=item.id;renderV23Home();};
       wrap.appendChild(b);
     }
     renderBgm();
