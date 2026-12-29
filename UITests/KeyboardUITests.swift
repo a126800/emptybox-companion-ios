@@ -17,10 +17,10 @@ final class KeyboardUITests: XCTestCase {
             let chat=daily.buttons["聊天"].firstMatch
             XCTAssertTrue(chat.waitForExistence(timeout:10),app.debugDescription)
             XCTAssertTrue(chat.isHittable,app.debugDescription);chat.tap()
-            let companion=app.webViews["companion.web"],input=companion.textViews.firstMatch
+            let companion=app.webViews["companion.web"],input=companion.textViews["聊天输入"].firstMatch
             XCTAssertTrue(input.waitForExistence(timeout:30));XCTAssertTrue(input.isHittable)
             let character=companion.images[name+"立绘"].firstMatch
-            XCTAssertTrue(character.waitForExistence(timeout:10),app.debugDescription)
+            XCTAssertTrue(character.waitForExistence(timeout:10),app.debugDescription);sleep(1)
             let smallBefore=character.frame
             input.tap();XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout:10));input.typeText("small keyboard test")
             XCTAssertLessThan(abs(character.frame.minY-smallBefore.minY),3,"Small character moved when keyboard opened")
@@ -34,7 +34,7 @@ final class KeyboardUITests: XCTestCase {
             XCTAssertEqual(XCTWaiter.wait(for:[closed],timeout:8),.completed)
             XCTAssertLessThan(input.frame.maxY,app.frame.maxY-20);screenshot(name+"-small-composer-visible")
             let mode=companion.buttons["切换人物全屏"].firstMatch
-            XCTAssertTrue(mode.exists);mode.tap()
+            XCTAssertTrue(mode.waitForExistence(timeout:5));XCTAssertTrue(mode.isHittable,app.debugDescription);mode.tap();sleep(1)
             let exit=companion.buttons["退出全屏"].firstMatch;XCTAssertTrue(exit.waitForExistence(timeout:10))
             XCTAssertTrue(input.isHittable);XCTAssertLessThan(input.frame.maxY,app.frame.maxY-20)
             let fullBefore=character.frame

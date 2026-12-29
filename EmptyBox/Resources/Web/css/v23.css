@@ -229,7 +229,7 @@ body.v23-companion .chip.active{background:linear-gradient(120deg,var(--v23-them
 body.v23-companion .music-item{display:flex;align-items:center;gap:9px;width:100%;text-align:left;border-radius:16px;
   border:1px solid var(--v23-glass-line);background:rgba(255,255,255,.05);color:var(--v23-ink);padding:11px 13px;margin-bottom:8px;min-height:52px}
 body.v23-companion .music-item.active{border-color:var(--v23-theme);background:color-mix(in srgb,var(--v23-theme) 26%,transparent)}
-body.v23-companion .toast{border-radius:999px;background:rgba(30,20,58,.95);border:1px solid var(--v23-glass-line);color:#fff;backdrop-filter:blur(14px)}
+body.v23-companion .toast{pointer-events:none;border-radius:999px;background:rgba(30,20,58,.95);border:1px solid var(--v23-glass-line);color:#fff;backdrop-filter:blur(14px)}
 body.v23-companion .tabbar{border:1px solid var(--v23-glass-line);background:rgba(16,11,32,.78);backdrop-filter:blur(20px);border-radius:26px;margin:0 14px calc(env(safe-area-inset-bottom) + 10px)}
 body.v23-companion .tabbar button{color:var(--v23-muted);display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11.5px;font-weight:600}
 body.v23-companion .tabbar button.active{color:#fff;background:linear-gradient(120deg,color-mix(in srgb,var(--v23-theme) 78%,transparent),color-mix(in srgb,var(--v23-theme-2) 62%,transparent));border-radius:19px}
@@ -429,3 +429,7 @@ body.v23-companion.v23-speaking .incoming-call::after{content:"";position:absolu
   body.v23-companion .composer .attach,body.v23-companion .composer .send{width:36px;height:36px;min-width:36px;min-height:36px}
   body.v23-companion .composer textarea{min-width:70px}
 }
+
+/* keyboard test robustness: mode button stays hittable, composer never squeezed out */
+body.v23-companion .chat-head .top-actions{flex:0 1 auto;min-width:0;max-width:46vw}
+body.v23-companion .composer textarea{min-width:72px}

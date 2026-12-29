@@ -32,14 +32,14 @@ final class ThreePersonUITests: XCTestCase {
         for portraitMode in [true,false] {
             enterScene(web, portraitMode: portraitMode)
             for (name,control) in [("表情与服装","Load表情"),("分句阅读","分句阅读方式"),("独立公共记忆","修罗场公共记忆")] {
-                web.buttons["场景菜单"].firstMatch.tap()
+                let menu=web.buttons["场景菜单"].firstMatch;XCTAssertTrue(menu.waitForExistence(timeout:6));XCTAssertTrue(menu.isHittable,app.debugDescription);menu.tap()
                 let choice=web.buttons[name].firstMatch;XCTAssertTrue(choice.waitForExistence(timeout:6));choice.tap()
                 let field=web.descendants(matching:.any).matching(NSPredicate(format:"label == %@",control)).firstMatch
                 XCTAssertTrue(field.waitForExistence(timeout:6),"Submenu must contain actual controls rather than an InvalidStateError")
                 XCTAssertFalse(web.staticTexts["The object is in an invalid state."].firstMatch.exists)
                 if name == "分句阅读" {
                     let save=web.buttons["保存阅读设置"].firstMatch
-                    if !save.isHittable {web.swipeUp()};XCTAssertTrue(save.isHittable);save.tap()
+                    if !save.isHittable {field.swipeUp()};XCTAssertTrue(save.isHittable);save.tap()
                 }
                 let shot=XCTAttachment(screenshot:XCUIScreen.main.screenshot());shot.name=(portraitMode ? "portrait-" : "landscape-")+name;shot.lifetime = .keepAlways;add(shot)
                 let closePanel=web.buttons["关闭面板"].firstMatch

@@ -84,7 +84,7 @@
     body.insertBefore(behavior,$('voice-settings-group').nextSibling);
     const appearance=document.createElement('section');appearance.className='group';appearance.innerHTML='<h3>显示与阅读</h3><label>外观<select id="ui-appearance"><option value="dark">深色 · 原版氛围</option><option value="light">浅色</option><option value="system">跟随系统</option></select></label><label>文字大小<select id="ui-text-size"><option value="1">标准</option><option value="1.15">较大</option><option value="1.3">更大</option></select></label><p class="hint">同时跟随 iPhone 的文字大小设置，长内容可以滚动查看。</p>';
     body.insertBefore(appearance,behavior.nextSibling);
-    const homeVideo=document.createElement('div');homeVideo.innerHTML='<label class="toggle-row"><span>首页人物视频</span><input id="ui-home-videos" type="checkbox" aria-describedby="home-video-setting-hint"></label><p class="hint" id="home-video-setting-hint">开启后回到首页，3 秒后按 Load、左见、林创顺序静音循环；关闭后恢复原静态头像。</p><p class="hint" id="home-video-setting-status" role="status" aria-live="polite"></p>';
+    const homeVideo=document.createElement('div');homeVideo.innerHTML='<label class="toggle-row"><span>首页人物视频</span><input id="ui-home-videos" type="checkbox" aria-describedby="home-video-setting-hint"></label><p class="hint" id="home-video-setting-hint">v2.3 沉浸首页以立绘为主，卡片视频不自动播放；此开关保留原偏好，关闭后清除卡片视频素材。</p><p class="hint" id="home-video-setting-status" role="status" aria-live="polite"></p>';
     appearance.append(homeVideo);
     $('ui-home-videos').checked=prefs().homeVideos!==false;
     const videoStatus=()=>{const snapshot=window.HomeCardVideos?.snapshot();$('home-video-setting-status').textContent=snapshot?.error||'';};
