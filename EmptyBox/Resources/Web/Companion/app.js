@@ -4185,7 +4185,10 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
     });
     $("dateSend").addEventListener("click", () => dateSend($("dateInput").value));
     $("dateInput").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); dateSend($("dateInput").value); } });
-    showTab("home");
+    // bootTabs runs on a timer after boot(); if navigation already happened
+    // (deep link handler, fast tap, test driving openGroup/openChat), do not
+    // yank the user back home and hide the screen they just opened.
+    if ($("screen-group").hidden && $("screen-chat").hidden && $("screen-date").hidden) showTab("home");
   }
 
   document.addEventListener('persona-library-changed', () => { syncBackgroundConfig(); });

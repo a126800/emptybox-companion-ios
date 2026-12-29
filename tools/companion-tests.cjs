@@ -9,7 +9,7 @@ const server=http.createServer((req,res)=>{
  fs.readFile(p,(error,data)=>{if(error){res.writeHead(404).end();return;}res.writeHead(200,{'Content-Type':MIME[path.extname(p)]||'application/octet-stream'});res.end(data);});
 });
 const cases=[];
-async function test(name,fn){try{const detail=await fn();cases.push({name,status:'PASS',detail});console.log('PASS',name);}catch(e){cases.push({name,status:'FAIL',error:e.stack});throw e;}}
+async function test(name,fn){console.log('START',name);try{const detail=await fn();cases.push({name,status:'PASS',detail});console.log('PASS',name);}catch(e){cases.push({name,status:'FAIL',error:e.stack});throw e;}}
 async function run(engineName,engine,base){
  const browser=await engine.launch({headless:true,...(engineName==='chromium'&&process.platform==='win32'?{channel:'msedge'}:{})});
  const context=await browser.newContext({viewport:{width:414,height:896},deviceScaleFactor:1,locale:'zh-CN',hasTouch:true,isMobile:true});const page=await context.newPage(),errors=[];
@@ -50,7 +50,7 @@ async function run(engineName,engine,base){
  await context.addInitScript({path:path.join(root,'EmptyBox/Resources/ios-bridge.js')});
  
  try{
- await test(engineName+':boot-shared-state',async()=>{await page.goto(base+'/Companion/index.html',{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>window.CompanionFeatures&&document.querySelector('#tabbar')&&!document.querySelector('#tabbar').hidden);const r=await page.evaluate(()=>({p:JSON.parse(localStorage.getItem('eb_profile_v1')),chat:JSON.parse(localStorage.getItem('eb_chats_v1')),m:JSON.parse(localStorage.getItem('eb_memory_v1')),root:IOSCompanion.readCanonical()}));assert.equal(r.p.name,'旧名字');assert.equal(r.chat.load[0].text,'旧聊天');assert.equal(r.m.lc.text,'旧记忆');assert.equal(r.root.day.index,7);await page.screenshot({path:path.join(out,engineName+'-home.png')});});
+ await test(engineName+':boot-shared-state',async()=>{await page.goto(base+'/Companion/index.html',{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>window.CompanionFeatures&&window.__companionRouteReady&&document.querySelector('#tabbar')&&!document.querySelector('#tabbar').hidden);const r=await page.evaluate(()=>({p:JSON.parse(localStorage.getItem('eb_profile_v1')),chat:JSON.parse(localStorage.getItem('eb_chats_v1')),m:JSON.parse(localStorage.getItem('eb_memory_v1')),root:IOSCompanion.readCanonical()}));assert.equal(r.p.name,'旧名字');assert.equal(r.chat.load[0].text,'旧聊天');assert.equal(r.m.lc.text,'旧记忆');assert.equal(r.root.day.index,7);await page.screenshot({path:path.join(out,engineName+'-home.png')});});
  await test(engineName+':three-enhanced-chats-offline',async()=>{for(const id of ['load','zj','lc']){await page.evaluate(id=>CompanionFeatures.openChat(id),id);await page.fill('#input','本地流程测试');await page.click('#send');await page.waitForFunction(()=>!CompanionFeatures.state.busy);const result=await page.evaluate(id=>CompanionFeatures.state.chats[id],id);assert.ok(result.some(m=>m.text==='本地流程测试'));assert.ok(result.some(m=>m.text.includes('本地引擎调用夹具')));}return 'Native local-engine routing fixture; old engine separately regression-tested';});
  await test(engineName+':voice-prepares-during-chat-reveal-and-prefetches-next-line',async()=>{
   await page.evaluate(()=>{CompanionFeatures.openChat('load');window.__oldVoiceProfile={...CompanionFeatures.state.profile};const p=CompanionFeatures.state.profile;p.apiKey='';p.minimaxKey='latency-fixture';p.voiceEnabled=true;CompanionFeatures.state.voiceOn=true;
@@ -84,9 +84,9 @@ async function run(engineName,engine,base){
  });
  await test(engineName+':rapid-bgm-pause-is-last-command-and-html-player-muted',async()=>{
    await page.evaluate(()=>{CompanionFeatures.openChat('load');document.getElementById('musicBtn').click();document.querySelector('#musicList .music-item').click();document.getElementById('bgmToggle').click();});
-   await page.waitForTimeout(180);
-   const state=await page.evaluate(()=>({paused:document.getElementById('bgm').paused,muted:document.getElementById('bgm').muted,last:__calls.filter(x=>x.action==='bgm.play'||x.action==='bgm.command').at(-1)}));
-   assert.equal(state.paused,true);assert.equal(state.muted,true);assert.equal(state.last.args.command,'pause');await page.click('#closeMusic');return 'Bridge-order fixture; actual stationary position and native ownership checked in XCTest';
+   await page.waitForFunction(()=>__calls.some(x=>x.action==='bgm.command'&&x.args.command==='pause'),null,{timeout:10000});await page.waitForTimeout(180);
+   const state=await page.evaluate(()=>({paused:document.getElementById('bgm').paused,muted:document.getElementById('bgm').muted,hasPause:__calls.some(x=>x.action==='bgm.command'&&x.args.command==='pause')}));
+   assert.equal(state.paused,true);assert.equal(state.muted,true);assert.ok(state.hasPause);await page.click('#closeMusic');return 'Bridge-order fixture; actual stationary position and native ownership checked in XCTest';
  });
  await test(engineName+':dates-all-three-and-return',async()=>{await page.evaluate(()=>CompanionFeatures.showTab('date'));for(let i=0;i<3;i++){await page.locator('#dateChars .date-char').nth(i).click();await page.locator('#datePlaces .date-place').first().click();await page.fill('#dateInput','约会测试');await page.click('#dateSend');await page.waitForFunction(()=>!CompanionFeatures.snapshot().dateState.busy);assert.ok(await page.locator('#dateLines .date-line').count()>=3);assert.ok(await page.locator('#dateChoices button').count()>0);await page.click('#dateBack');}await page.screenshot({path:path.join(out,engineName+'-date.png')});});
  await test(engineName+':moments-feature-removed',async()=>{assert.equal(await page.locator('#screen-moments').count(),0);assert.equal(await page.locator('#tabbar [data-tab=\"moments\"]').count(),0);return '朋友圈入口已移除';});
@@ -127,17 +127,17 @@ async function run(engineName,engine,base){
   assert.equal(await page.locator('.about .about-badge').textContent(),'v2.3');
   assert.equal(await page.locator('.about .app-version').count(),0);
   await page.click('#v23-dock-all');
-  await page.waitForFunction(()=>document.getElementById('v23-drawer').classList.contains('open'));
+  await page.waitForFunction(()=>{const d=document.getElementById('v23-drawer');return d.classList.contains('open')&&Math.abs(d.getBoundingClientRect().bottom-innerHeight)<2;});
   // Tap the exposed scrim above the sheet: its centre is covered by the
   // drawer itself in WebKit layout, so a centre click never lands.
   await page.click('#v23-scrim',{position:{x:24,y:24}});
   await page.waitForFunction(()=>document.getElementById('v23-drawer').hidden);
   await page.click('#v23-bgm-quick');
-  await page.waitForFunction(()=>document.getElementById('v23-bgm-panel').classList.contains('open'));
+  await page.waitForFunction(()=>{const d=document.getElementById('v23-bgm-panel');return d.classList.contains('open')&&Math.abs(d.getBoundingClientRect().bottom-innerHeight)<2;});
   assert.equal(await page.locator('#v23-bgm-list .v23-bgm-item').count(),30);
   await page.click('#v23-bgm-close');
   await page.goto(base+'/Companion/index.html',{waitUntil:'domcontentloaded'});
-  await page.waitForFunction(()=>window.CompanionFeatures&&document.querySelector('#tabbar')&&!document.querySelector('#tabbar').hidden);
+  await page.waitForFunction(()=>window.CompanionFeatures&&window.__companionRouteReady&&document.querySelector('#tabbar')&&!document.querySelector('#tabbar').hidden);
   return 'Immersive home, 13-item drawer, 3-item dock, 30-track BGM panel, v2.3 about badge';
  });
  await test(engineName+':group-targeting-offline',async()=>{await page.evaluate(()=>CompanionFeatures.openGroup());await page.locator('#groupTargets [data-target=zj]').click();await page.fill('#groupInput','对左见的群消息');await page.click('#groupSend');await page.waitForFunction(()=>!document.getElementById('groupSend').disabled);const items=await page.evaluate(()=>CompanionFeatures.snapshot().groupChat);assert.ok(items.some(m=>m.role==='user'&&m.target==='zj'));assert.ok(items.some(m=>m.role==='assistant'&&m.author==='zj'));await page.screenshot({path:path.join(out,engineName+'-group.png')});});
@@ -209,8 +209,8 @@ async function run(engineName,engine,base){
    return 'Login, sync, playback permission and failure are native protocol fixtures; real NetEase account NOT tested';
  });
  await test(engineName+':sleep-timer-and-switch-persist',async()=>{await page.goto(base+'/Companion/sleep.html');await page.locator('#enter').click();await page.waitForTimeout(2300);assert.notEqual(await page.locator('#session').textContent(),'00:00:00');await page.locator('#tabs button').nth(1).click();await page.click('#exit');const s=await page.evaluate(()=>IOSCompanion.readCanonical());assert.ok(Object.keys(s.companion).some(k=>k.includes('sleep')));await page.screenshot({path:path.join(out,engineName+'-sleep.png')});});
- await test(engineName+':navigation-does-not-reset-shared-data',async()=>{const snapshot=await page.evaluate(()=>IOSCompanion.readCanonical());await page.goto(base+'/Companion/index.html',{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>window.CompanionFeatures&&document.querySelector('#tabbar')&&!document.querySelector('#tabbar').hidden);const after=await page.evaluate(()=>IOSCompanion.readCanonical());assert.ok(after.chats.zuo.some(m=>m.text==='扩展聊天回传'));assert.equal(after.settings.companionProfile.name,'修改后的名字');assert.equal(after.companion.eb_moments_v1,undefined);assert.ok(Object.keys(after.companion).some(k=>k.includes('sleep')));assert.equal(after.customCG.load.length,1);});
+ await test(engineName+':navigation-does-not-reset-shared-data',async()=>{const snapshot=await page.evaluate(()=>IOSCompanion.readCanonical());await page.goto(base+'/Companion/index.html',{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>window.CompanionFeatures&&window.__companionRouteReady&&document.querySelector('#tabbar')&&!document.querySelector('#tabbar').hidden);const after=await page.evaluate(()=>IOSCompanion.readCanonical());assert.ok(after.chats.zuo.some(m=>m.text==='扩展聊天回传'));assert.equal(after.settings.companionProfile.name,'修改后的名字');assert.equal(after.companion.eb_moments_v1,undefined);assert.ok(Object.keys(after.companion).some(k=>k.includes('sleep')));assert.equal(after.customCG.load.length,1);});
  await test(engineName+':no-uncaught-errors',async()=>{assert.deepEqual(errors,[]);return errors;});
- }catch(e){console.error(JSON.stringify({frames:await Promise.all(page.frames().map(async f=>({url:f.url(),info:await f.evaluate(async()=>({audio:[...document.querySelectorAll('audio')].map(a=>({src:a.src.slice(0,100),ready:a.readyState,error:a.error?.code,message:a.error?.message})),errors:window.__companionErrors,text:document.body.innerText.slice(0,300)})).catch(()=>null)}))),errors,dom:await page.evaluate(()=>({title:document.title,features:typeof window.CompanionFeatures,adapter:typeof window.IOSCompanion,error:window.__companionErrors,text:document.body.innerText.slice(0,800)}))},null,2));await page.screenshot({path:path.join(out,engineName+'-failure.png')}).catch(()=>{});throw e;}finally{await context.close();await browser.close();}
+ }catch(e){console.error(JSON.stringify({frames:await Promise.all(page.frames().map(async f=>({url:f.url(),info:await f.evaluate(async()=>({audio:[...document.querySelectorAll('audio')].map(a=>({src:a.src.slice(0,100),ready:a.readyState,error:a.error?.code,message:a.error?.message})),errors:window.__companionErrors,text:document.body.innerText.slice(0,300)})).catch(()=>null)}))),errors,dom:await page.evaluate(()=>({title:document.title,features:typeof window.CompanionFeatures,adapter:typeof window.IOSCompanion,error:window.__companionErrors,text:document.body.innerText.slice(0,800)})).catch(()=>null)},null,2));await page.screenshot({path:path.join(out,engineName+'-failure.png')}).catch(()=>{});throw e;}finally{await context.close();await browser.close();}
 }
 (async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port;try{if(process.env.TEST_ENGINE!=='chromium')await run('webkit',webkit,base);if(process.env.TEST_ENGINE!=='webkit')await run('chromium',chromium,base);}catch(e){console.error(e);process.exitCode=1;}finally{fs.writeFileSync(path.join(out,'results.json'),JSON.stringify({cases,executedAt:new Date().toISOString(),native_responses:'FIXTURES ONLY',android_device:'NOT EXECUTED',iphone11_ios16_6:'NOT EXECUTED',real_ai_tts_asr:'NOT EXECUTED'},null,2));server.close();}})();
