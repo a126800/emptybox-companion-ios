@@ -57,3 +57,5 @@ analysis/UI-2.2-OPTIMIZATION.md 记录改动、取舍和验收方式。analysis/
 未执行的项目始终单独标记：真实 iPhone 11/iOS16.6 与 TrollStore 安装，真实 MiniMax Key/余额/音色，网易云真实账号扫码或手机号登录、真实私人歌单与播放。浏览器桥和 URLProtocol 夹具仅验证应用行为，不代表第三方服务成功。没有宣称 99% 或 100% 还原。
 
 原始 APK 分析和资源来源记录保留在 analysis/；原作品资源与新增移植代码分别记录，不将原资源宣称为本工程原创。原 APK 未修改。后台唤醒由 iOS 调度，跨应用使用统计与 Android 悬浮窗不虚构为等价能力。
+
+<!-- v2.3 build32 retrigger after browser race on run 16 -->
