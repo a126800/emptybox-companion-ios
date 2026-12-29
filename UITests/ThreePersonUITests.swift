@@ -9,11 +9,8 @@ final class ThreePersonUITests: XCTestCase {
         let web=app.webViews["daily.web"],back=web.buttons["返回"].firstMatch
         XCTAssertTrue(back.waitForExistence(timeout:30));back.tap()
         for portraitMode in [false,true,false,true] {
-            let entry=web.buttons[portraitMode ? "三人修罗场 竖屏" : "三人修罗场 横屏"].firstMatch
-            for _ in 0..<6 {if entry.exists && entry.isHittable {break};web.swipeUp()}
-            XCTAssertTrue(entry.waitForExistence(timeout:10));entry.tap()
+            enterScene(web, portraitMode: portraitMode)
             let input=web.textViews["对场景中的角色说话"].firstMatch
-            XCTAssertTrue(input.waitForExistence(timeout:12))
             let settled=XCTNSPredicateExpectation(predicate:NSPredicate { _,_ in portraitMode ? app.frame.height>app.frame.width : app.frame.width>app.frame.height },object:app)
             XCTAssertEqual(XCTWaiter.wait(for:[settled],timeout:10),.completed)
             for name in ["Load","左见","林创"] {
@@ -21,7 +18,7 @@ final class ThreePersonUITests: XCTestCase {
                 XCTAssertTrue(actor.exists)
                 XCTAssertLessThan(abs(actor.frame.maxY-app.frame.maxY),3,"Reentry must not retain previous landscape height")
             }
-            XCTAssertFalse(web.buttons["三人修罗场 横屏"].firstMatch.exists,"Underlying home must not remain visible behind a half-height scene")
+            XCTAssertFalse(web.buttons["修罗场"].firstMatch.isHittable,"Underlying home must not remain visible behind a half-height scene")
             let image=XCTAttachment(screenshot:XCUIScreen.main.screenshot());image.name=portraitMode ? "reentry-portrait-full-height" : "reentry-landscape-full-height";image.lifetime = .keepAlways;add(image)
             web.buttons[portraitMode ? "退出修罗场" : "结束修罗场"].firstMatch.tap()
             let restored=XCTNSPredicateExpectation(predicate:NSPredicate { _,_ in app.frame.height>app.frame.width },object:app)
@@ -33,10 +30,7 @@ final class ThreePersonUITests: XCTestCase {
         let web=app.webViews["daily.web"],back=web.buttons["返回"].firstMatch
         XCTAssertTrue(back.waitForExistence(timeout:30));back.tap()
         for portraitMode in [true,false] {
-            let entry=web.buttons[portraitMode ? "三人修罗场 竖屏" : "三人修罗场 横屏"].firstMatch
-            for _ in 0..<6 {if entry.exists && entry.isHittable {break};web.swipeUp()}
-            XCTAssertTrue(entry.waitForExistence(timeout:10));entry.tap()
-            XCTAssertTrue(web.textViews["对场景中的角色说话"].firstMatch.waitForExistence(timeout:15))
+            enterScene(web, portraitMode: portraitMode)
             for (name,control) in [("表情与服装","Load表情"),("分句阅读","分句阅读方式"),("独立公共记忆","修罗场公共记忆")] {
                 web.buttons["场景菜单"].firstMatch.tap()
                 let choice=web.buttons[name].firstMatch;XCTAssertTrue(choice.waitForExistence(timeout:6));choice.tap()
@@ -56,17 +50,27 @@ final class ThreePersonUITests: XCTestCase {
             XCTAssertEqual(XCTWaiter.wait(for:[restored],timeout:10),.completed)
         }
     }
+
+    // v2.3 home has a single visible 修罗场 capsule (portrait); landscape is
+    // reached through the scene menu, which is the real user path now.
+    private func enterScene(_ web: XCUIElement, portraitMode: Bool) {
+        let entry=web.buttons["修罗场"].firstMatch
+        XCTAssertTrue(entry.waitForExistence(timeout:10));XCTAssertTrue(entry.isHittable);entry.tap()
+        XCTAssertTrue(web.textViews["对场景中的角色说话"].firstMatch.waitForExistence(timeout:15))
+        if !portraitMode {
+            web.buttons["场景菜单"].firstMatch.tap()
+            let landscape=web.buttons["切换横屏跟随发言者"].firstMatch
+            XCTAssertTrue(landscape.waitForExistence(timeout:6));landscape.tap()
+        }
+    }
     private func checkScene(portraitMode:Bool) throws {
         let app=XCUIApplication();app.launchArguments=["--ui-test-character","load"];app.launch()
         defer{app.terminate()}
         let web=app.webViews["daily.web"]
         let back=web.buttons["返回"].firstMatch
         XCTAssertTrue(back.waitForExistence(timeout:30));back.tap()
-        let entry=web.buttons[portraitMode ? "三人修罗场 竖屏" : "三人修罗场 横屏"].firstMatch
-        for _ in 0..<6 {if entry.exists&&entry.isHittable{break};web.swipeUp()}
-        XCTAssertTrue(entry.waitForExistence(timeout:10));entry.tap()
+        enterScene(web, portraitMode: portraitMode)
         let input=web.textViews["对场景中的角色说话"].firstMatch
-        XCTAssertTrue(input.waitForExistence(timeout:15))
         let landscape=XCTNSPredicateExpectation(predicate:NSPredicate { _,_ in portraitMode ? app.frame.height > app.frame.width : app.frame.width > app.frame.height },object:app)
         XCTAssertEqual(XCTWaiter.wait(for:[landscape],timeout:12),.completed)
         for name in ["Load","左见","林创"] {

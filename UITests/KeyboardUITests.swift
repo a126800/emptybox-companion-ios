@@ -11,12 +11,11 @@ final class KeyboardUITests: XCTestCase {
             let app=XCUIApplication();app.terminate();app.launchArguments=["--ui-test-character","load"];app.launch()
             let daily=app.webViews["daily.web"]
             try returnToDailyHome(app, daily: daily)
-            let chat=daily.buttons["与"+name+"聊天"].firstMatch
-            // WKWebView may omit lower, offscreen cards from its accessibility snapshot.
-            // Exercise the same real scroll a user needs before locating the third character.
-            if !chat.waitForExistence(timeout:5) { daily.swipeUp() }
-            XCTAssertTrue(chat.waitForExistence(timeout:20),app.debugDescription)
-            if !chat.isHittable { daily.swipeUp() }
+            // v2.3 home: switch character via avatar, then the 聊天 button.
+            let avatar=daily.buttons["切换到"+name].firstMatch
+            XCTAssertTrue(avatar.waitForExistence(timeout:20),app.debugDescription);avatar.tap()
+            let chat=daily.buttons["聊天"].firstMatch
+            XCTAssertTrue(chat.waitForExistence(timeout:10),app.debugDescription)
             XCTAssertTrue(chat.isHittable,app.debugDescription);chat.tap()
             let companion=app.webViews["companion.web"],input=companion.textViews.firstMatch
             XCTAssertTrue(input.waitForExistence(timeout:30));XCTAssertTrue(input.isHittable)
@@ -52,7 +51,7 @@ final class KeyboardUITests: XCTestCase {
         let app=XCUIApplication();app.terminate();app.launchArguments=["--ui-test-character","load"];app.launch()
         let daily=app.webViews["daily.web"]
         try returnToDailyHome(app, daily: daily)
-        let chat=daily.buttons["与Load聊天"].firstMatch
+        let chat=daily.buttons["聊天"].firstMatch
         XCTAssertTrue(chat.waitForExistence(timeout:20),app.debugDescription);chat.tap()
         let companion=app.webViews["companion.web"]
         XCTAssertTrue(companion.waitForExistence(timeout:35),app.debugDescription)
@@ -71,7 +70,7 @@ final class KeyboardUITests: XCTestCase {
         attachment.name = name; attachment.lifetime = .keepAlways; add(attachment)
     }
     private func returnToDailyHome(_ app: XCUIApplication, daily: XCUIElement) throws {
-        let home = daily.staticTexts["今天，想和谁在一起？"].firstMatch
+        let home = daily.staticTexts["空盒子.伴侣"].firstMatch
         let back = daily.buttons["返回"].firstMatch
         XCTAssertTrue(back.waitForExistence(timeout:30),app.debugDescription)
         // Wait for the actual home surface instead of assuming the first tap was processed.
