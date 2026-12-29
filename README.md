@@ -59,3 +59,5 @@ analysis/UI-2.2-OPTIMIZATION.md 记录改动、取舍和验收方式。analysis/
 原始 APK 分析和资源来源记录保留在 analysis/；原作品资源与新增移植代码分别记录，不将原资源宣称为本工程原创。原 APK 未修改。后台唤醒由 iOS 调度，跨应用使用统计与 Android 悬浮窗不虚构为等价能力。
 
 <!-- v2.3 build32 retrigger after browser race on run 16 -->
+
+<!-- v2.3 build32 retrigger after macOS runner capacity failure on run 18 -->
