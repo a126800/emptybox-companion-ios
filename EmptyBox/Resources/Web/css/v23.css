@@ -515,3 +515,5 @@ body.v23-listen .gate h2{font-size:25px}
 body.v23-listen .choice{padding:10px 12px}
 body.v23-listen .choice img{width:48px;height:48px}
 body.v23-listen .choices{gap:8px}
+body.v23-listen .top,body.v23-listen .room-head{padding-left:88px}
+body.v23-listen .room-head h1,body.v23-listen .top h1{white-space:nowrap}
