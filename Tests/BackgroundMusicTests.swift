@@ -4,6 +4,15 @@ import WebKit
 @testable import EmptyBox
 
 final class BackgroundMusicTests:XCTestCase {
+    /// Poll a condition instead of sleeping a fixed interval and hoping
+    /// playback reached the asserted position on a loaded simulator.
+    @MainActor private func waitUntil(_ condition: () async throws -> Bool) async throws -> Bool {
+        for _ in 0..<60 {
+            if try await condition() { return true }
+            try await Task.sleep(nanoseconds:100_000_000)
+        }
+        return try await condition()
+    }
     @MainActor func testBundledTracksContinueAcrossMetadataAndSharedPlaybackSession() async throws {
         let music=BackgroundMusicService(),metadata=MediaPlaybackService()
         let files=["01_infer.mp3","02_question.mp3","03_romantic.mp3"]
@@ -14,12 +23,15 @@ final class BackgroundMusicTests:XCTestCase {
         for file in files {
             let started=try music.play(file:file,volume:0.25)
             XCTAssertFalse(started["paused"] as? Bool ?? true)
-            try await Task.sleep(nanoseconds:1_300_000_000)
+            _ = try await waitUntil { (music.snapshot["elapsed"] as? Double ?? 0) > 0.4 }
             let before=music.snapshot["elapsed"] as? Double ?? 0
             XCTAssertGreaterThan(before,0.4,file)
             for _ in 0..<8 {try metadata.update(["title":"进度上报","playing":true,"elapsed":before])}
             try AudioPlaybackSession.activate() // same path as voice playback, no category switch
-            try await Task.sleep(nanoseconds:1_300_000_000)
+            _ = try await waitUntil {
+                !(music.snapshot["paused"] as? Bool ?? true) &&
+                (music.snapshot["elapsed"] as? Double ?? 0) > before + 0.5
+            }
             let after=music.snapshot
             XCTAssertFalse(after["paused"] as? Bool ?? true,file)
             XCTAssertGreaterThan(after["elapsed"] as? Double ?? 0,before+0.5,file)
@@ -35,7 +47,10 @@ final class BackgroundMusicTests:XCTestCase {
         let start=try music.play(file:file,volume:0.2)
         let duration=try XCTUnwrap(start["duration"] as? Double)
         _ = try music.command(["command":"seek","time":duration-0.3])
-        try await Task.sleep(nanoseconds:1_000_000_000)
+        _ = try await waitUntil {
+            !(music.snapshot["paused"] as? Bool ?? true) &&
+            (music.snapshot["elapsed"] as? Double ?? duration) < 2
+        }
         XCTAssertFalse(music.snapshot["paused"] as? Bool ?? true)
         XCTAssertLessThan(music.snapshot["elapsed"] as? Double ?? duration,2)
         music.pause();let position=music.snapshot["elapsed"] as? Double ?? 0
@@ -58,11 +73,16 @@ final class BackgroundMusicTests:XCTestCase {
         }
         XCTAssertTrue(ready)
         _ = try await controller.webView.evaluateJavaScript("document.getElementById('musicBtn').click();document.querySelector('#musicList .music-item').click();")
-        try await Task.sleep(nanoseconds:1_500_000_000)
+        _ = try await waitUntil {
+            ((try? await controller.webView.evaluateJavaScript("document.getElementById('bgm').currentTime")) as? Double ?? 0) > 0.3
+        }
         let before=try await controller.webView.evaluateJavaScript("document.getElementById('bgm').currentTime") as? Double ?? 0
         XCTAssertGreaterThan(before,0.3)
         _ = try await controller.webView.evaluateJavaScript("IOSCompanion.request('voice.stop');for(let i=0;i<8;i++)IOSCompanion.request('media.state',{title:'回归',playing:true,elapsed:1});void 0;")
-        try await Task.sleep(nanoseconds:1_500_000_000)
+        _ = try await waitUntil {
+            let state=(try? await controller.webView.evaluateJavaScript("({elapsed:document.getElementById('bgm').currentTime,paused:document.getElementById('bgm').paused})")) as? [String:Any]
+            return !(state?["paused"] as? Bool ?? true) && (state?["elapsed"] as? Double ?? 0) > before + 0.5
+        }
         let state=try await controller.webView.evaluateJavaScript("({elapsed:document.getElementById('bgm').currentTime,paused:document.getElementById('bgm').paused})") as? [String:Any]
         XCTAssertFalse(state?["paused"] as? Bool ?? true)
         XCTAssertGreaterThan(state?["elapsed"] as? Double ?? 0,before+0.5)
@@ -73,7 +93,7 @@ final class BackgroundMusicTests:XCTestCase {
         defer { music.stop() }
         for file in ["01_infer.mp3","02_question.mp3","03_romantic.mp3"] {
             _ = try music.play(file:file,volume:0.2)
-            try await Task.sleep(nanoseconds:800_000_000)
+            _ = try await waitUntil { (music.snapshot["elapsed"] as? Double ?? 0) > 0.2 }
             music.pause()
             let paused=music.snapshot["elapsed"] as? Double ?? -1
             XCTAssertGreaterThan(paused,0.2)
@@ -87,7 +107,7 @@ final class BackgroundMusicTests:XCTestCase {
         let old=BackgroundMusicService(),next=BackgroundMusicService()
         defer {old.stop();next.stop()}
         _ = try old.play(file:"01_infer.mp3",volume:0.2)
-        try await Task.sleep(nanoseconds:600_000_000)
+        _ = try await waitUntil { (old.snapshot["elapsed"] as? Double ?? 0) > 0.2 }
         _ = try next.play(file:"02_question.mp3",volume:0.2)
         let oldPosition=old.snapshot["elapsed"] as? Double ?? -1
         next.pause()
@@ -113,9 +133,13 @@ final class BackgroundMusicTests:XCTestCase {
             }
             XCTAssertTrue(ready,character)
             _ = try await controller!.webView.evaluateJavaScript("document.getElementById('musicBtn').click();document.querySelector('#musicList .music-item').click();")
-            try await Task.sleep(nanoseconds:900_000_000)
+            _ = try await waitUntil {
+                ((try? await controller!.webView.evaluateJavaScript("document.getElementById('bgm').currentTime")) as? Double ?? 0) > 0.1
+            }
             _ = try await controller!.webView.evaluateJavaScript("document.getElementById('bgmToggle').click();")
-            try await Task.sleep(nanoseconds:300_000_000)
+            _ = try await waitUntil {
+                ((try? await controller!.webView.evaluateJavaScript("document.getElementById('bgm').paused")) as? Bool) == true
+            }
             let position=try await controller!.webView.evaluateJavaScript("document.getElementById('bgm').currentTime") as? Double ?? -1
             XCTAssertGreaterThan(position,0.1,character)
             try await Task.sleep(nanoseconds:1_200_000_000)
@@ -125,18 +149,22 @@ final class BackgroundMusicTests:XCTestCase {
             XCTAssertEqual(state?["elapsed"] as? Double ?? -2,position,accuracy:0.04,character)
             XCTAssertEqual(state?["label"] as? String,"播放")
             _ = try await controller!.webView.evaluateJavaScript("document.getElementById('bgmToggle').click();")
-            try await Task.sleep(nanoseconds:650_000_000)
+            _ = try await waitUntil {
+                ((try? await controller!.webView.evaluateJavaScript("document.getElementById('bgm').currentTime")) as? Double ?? 0) > position + 0.15
+            }
             let resumed=try await controller!.webView.evaluateJavaScript("document.getElementById('bgm').currentTime") as? Double ?? 0
             XCTAssertGreaterThan(resumed,position+0.15,character)
             _ = try await controller!.webView.evaluateJavaScript("IOSCompanion.close();void 0;")
-            try await Task.sleep(nanoseconds:300_000_000)
+            _ = try await waitUntil { controller!.companionClosed }
             XCTAssertTrue(controller!.companionClosed)
             _ = try await controller!.webView.evaluateJavaScript("window.__closedBGMError='';IOSCompanion.request('bgm.play',{file:'01_infer.mp3'}).catch(e=>window.__closedBGMError=e.message);void 0;")
-            try await Task.sleep(nanoseconds:250_000_000)
+            _ = try await waitUntil {
+                ((try? await controller!.webView.evaluateJavaScript("window.__closedBGMError")) as? String ?? "").contains("页面已关闭")
+            }
             let error=try await controller!.webView.evaluateJavaScript("window.__closedBGMError") as? String ?? ""
             XCTAssertTrue(error.contains("页面已关闭"),error)
             controller=nil
-            try await Task.sleep(nanoseconds:300_000_000)
+            _ = try await waitUntil { released == nil }
             XCTAssertNil(released,"Closed WKWebView must release its controller and players")
         }
     }

@@ -3,6 +3,13 @@
   'use strict';
   if (!location.pathname.includes('/Companion/')) return;
   if (window.IOSCompanion) return;
+  if (window.__EMPTYBOX_UI_TEST__) {
+    // Deterministic geometry under UI tests: no animation/transition may move
+    // the sprite (e.g. act-close scale) between frame samples.
+    const style=document.createElement('style');
+    style.textContent='*{animation:none!important;transition:none!important}';
+    (document.head||document.documentElement).appendChild(style);
+  }
   window.__companionErrors=[];
   window.addEventListener('error',e=>window.__companionErrors.push(e.message));
   window.addEventListener('unhandledrejection',e=>window.__companionErrors.push(String(e.reason?.message||e.reason)));
@@ -163,7 +170,9 @@
     if(window.__UNIFIED_COMPANION_HOST__&&document.getElementById('input')){
       const done=document.createElement('button');done.id='companion-keyboard-done';done.type='button';done.textContent='完成';done.setAttribute('aria-label','收起聊天键盘');
       done.addEventListener('pointerdown',event=>event.preventDefault());done.onclick=()=>document.activeElement?.blur();
-      document.querySelector('.topbar .top-actions')?.prepend(done);
+      // Body-level, not inside .topbar: fullscreen (body.art-full) hides the
+      // topbar, which would hide the only keyboard-dismiss control with it.
+      document.body.appendChild(done);
     }
     // Keep the original BGM controls, but own playback in a dedicated native player.
     const bgm=document.getElementById('bgm');

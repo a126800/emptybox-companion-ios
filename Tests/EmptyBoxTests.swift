@@ -4,6 +4,20 @@ import UIKit
 @testable import EmptyBox
 
 final class EmptyBoxTests: XCTestCase {
+    /// Poll a JS snapshot until it reports ready instead of sleeping a fixed
+    /// interval and then checking __lastError on a possibly unbooted page.
+    @MainActor private func pollSnapshot(_ controller: WebViewController, _ script: String,
+                                         ready: ([String: Any]) -> Bool) async throws -> [String: Any]? {
+        var last: [String: Any]?
+        for _ in 0..<120 {
+            if let value = try? await controller.webView.evaluateJavaScript(script) as? [String: Any] {
+                last = value
+                if ready(value) { return value }
+            }
+            try await Task.sleep(nanoseconds: 200_000_000)
+        }
+        return last
+    }
     func testUnifiedBrandAndSettingsResources() throws {
         XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String, "空盒子.伴侣")
         XCTAssertNotNil(Bundle.main.object(forInfoDictionaryKey: "CFBundleIcons"))
@@ -29,26 +43,26 @@ final class EmptyBoxTests: XCTestCase {
         XCTAssertEqual(files.filter { $0.hasSuffix(".webp") && $0.hasPrefix("Companion/") }.count, 209)
         XCTAssertNotNil(Bundle.main.url(forResource: "ios-bridge", withExtension: "js"))
         XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("js/conversation-clock.js").path))
+        let v23 = root.appendingPathComponent("css/v23.css")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: v23.path), "v23.css must ship in the bundle")
+        XCTAssertGreaterThan(try Data(contentsOf: v23).count, 1000)
     }
 
-    @MainActor func testWKWebViewBootsOriginalApplication() throws {
+    @MainActor func testWKWebViewBootsOriginalApplication() async throws {
         let controller = WebViewController(); controller.loadViewIfNeeded()
-        let done = expectation(description: "Original scripts boot in WKWebView")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
-            controller.webView.evaluateJavaScript("({title:document.title,characters:Object.keys(window.CHARACTERS||{}),engine:typeof Engine,store:typeof Store,bridge:typeof window.NativeHttp?.post,error:window.__lastError||'',screen:document.querySelector('.screen.active')?.id})") { value, error in
-                XCTAssertNil(error)
-                let result = value as? [String: Any]
-                XCTAssertEqual(result?["title"] as? String, "空盒子.伴侣")
-                XCTAssertEqual(Set(result?["characters"] as? [String] ?? []), Set(["load", "zuo", "lin"]))
-                XCTAssertEqual(result?["engine"] as? String, "object")
-                XCTAssertEqual(result?["store"] as? String, "object")
-                XCTAssertEqual(result?["bridge"] as? String, "function")
-                XCTAssertEqual(result?["error"] as? String, "")
-                XCTAssertNotNil(result?["screen"] as? String)
-                done.fulfill()
-            }
+        let result = try await pollSnapshot(controller,
+            "({title:document.title,characters:Object.keys(window.CHARACTERS||{}),engine:typeof Engine,store:typeof Store,bridge:typeof window.NativeHttp?.post,error:window.__lastError||'',screen:document.querySelector('.screen.active')?.id})") {
+            ($0["engine"] as? String) == "object" && ($0["store"] as? String) == "object" &&
+            ($0["bridge"] as? String) == "function" && ($0["screen"] as? String) != nil &&
+            Set($0["characters"] as? [String] ?? []) == Set(["load", "zuo", "lin"])
         }
-        wait(for: [done], timeout: 25)
+        XCTAssertEqual(result?["title"] as? String, "空盒子.伴侣")
+        XCTAssertEqual(Set(result?["characters"] as? [String] ?? []), Set(["load", "zuo", "lin"]))
+        XCTAssertEqual(result?["engine"] as? String, "object")
+        XCTAssertEqual(result?["store"] as? String, "object")
+        XCTAssertEqual(result?["bridge"] as? String, "function")
+        XCTAssertEqual(result?["error"] as? String, "")
+        XCTAssertNotNil(result?["screen"] as? String)
     }
 
     func testInvalidHTTPAddressIsRejectedWithoutNetwork() {
@@ -69,34 +83,31 @@ final class EmptyBoxTests: XCTestCase {
         media.clear()
     }
 
-    @MainActor func testCompanionBootsWithoutReplacingLegacyStorage() throws {
+    @MainActor func testCompanionBootsWithoutReplacingLegacyStorage() async throws {
         let seed:[String:Any]=["settings":["key":"","base":"https://api.deepseek.com/v1","model":"deepseek-chat","profile":["names":["load":"原存档名字"],"onboarded":true]],"chats":["zuo":[["role":"user","text":"原聊天保留","ts":1000]]],"memories":["lin":[["t":"原记忆保留","ts":1000]]]]
         let controller=WebViewController(companionRoute:"date",seed:seed,ephemeral:true)
         controller.loadViewIfNeeded()
-        let done=expectation(description:"Companion boots in existing WKWebView host")
-        DispatchQueue.main.asyncAfter(deadline:.now()+6){
-            controller.webView.evaluateJavaScript("({features:typeof CompanionFeatures,date:document.getElementById('screen-date').hidden,chat:JSON.parse(localStorage.getItem('eb_chats_v1')).zj[0].text,name:JSON.parse(localStorage.getItem('eb_profile_v1')).name,legacy:JSON.parse(localStorage.getItem('emptybox.daily.v3')).chats.zuo[0].text,errors:window.__companionErrors||[]})"){value,error in
-                XCTAssertNil(error)
-                let result=value as? [String:Any]
-                XCTAssertEqual(result?["features"] as? String,"object")
-                XCTAssertEqual(result?["date"] as? Bool,false)
-                XCTAssertEqual(result?["chat"] as? String,"原聊天保留")
-                XCTAssertEqual(result?["legacy"] as? String,"原聊天保留")
-                XCTAssertEqual(result?["name"] as? String,"原存档名字")
-                XCTAssertEqual((result?["errors"] as? [String])?.count,0)
-                done.fulfill()
-            }
+        let result = try await pollSnapshot(controller,
+            "({features:typeof CompanionFeatures,date:document.getElementById('screen-date')?.hidden,chat:JSON.parse(localStorage.getItem('eb_chats_v1')||'{}').zj?.[0]?.text,name:JSON.parse(localStorage.getItem('eb_profile_v1')||'{}').name,legacy:JSON.parse(localStorage.getItem('emptybox.daily.v3')||'{}').chats?.zuo?.[0]?.text,errors:window.__companionErrors||[]})") {
+            ($0["features"] as? String) == "object" && ($0["date"] as? Bool) == false
         }
-        wait(for:[done],timeout:25)
+        XCTAssertEqual(result?["features"] as? String,"object")
+        XCTAssertEqual(result?["date"] as? Bool,false)
+        XCTAssertEqual(result?["chat"] as? String,"原聊天保留")
+        XCTAssertEqual(result?["legacy"] as? String,"原聊天保留")
+        XCTAssertEqual(result?["name"] as? String,"原存档名字")
+        XCTAssertEqual((result?["errors"] as? [String])?.count,0)
     }
 
-    @MainActor func testFirstRunChatAndPersistentMemory() throws {
+    @MainActor func testFirstRunChatAndPersistentMemory() async throws {
         // WebKit throttles timers in offscreen views; exercise the visible app window.
         let delegate = try XCTUnwrap(UIApplication.shared.delegate as? AppDelegate)
         let controller = try XCTUnwrap(delegate.window?.rootViewController as? WebViewController)
-        let done = expectation(description: "Original first-run workflow sends and saves a local chat")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
-            let script = """
+        _ = try await pollSnapshot(controller,
+            "({ready:typeof Store==='object'&&typeof World==='object'&&typeof window.__openPlace==='function',error:window.__lastError||''})") {
+            ($0["ready"] as? Bool) == true
+        }
+        let script = """
             (() => {
               if (!Store.profile().onboarded) {
                 document.getElementById('ob-name-load').value = 'iOS 测试';
@@ -114,26 +125,21 @@ final class EmptyBoxTests: XCTestCase {
               return true;
             })()
             """
-            controller.webView.evaluateJavaScript(script) { _, error in
-                XCTAssertNil(error)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
-                    controller.webView.evaluateJavaScript("document.getElementById('input').value='iOS 本地聊天验证';document.getElementById('composer').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));Store.addMemories('load',['iOS 测试记忆']);IOSBridge.flush();") { _, error in
-                        XCTAssertNil(error)
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                            controller.webView.evaluateJavaScript("({sent:Store.chat('load').some(m=>m.role==='user'&&m.text==='iOS 本地聊天验证'),memory:Store.memories('load').some(m=>m.t==='iOS 测试记忆'),saved:JSON.parse(localStorage.getItem('emptybox.daily.v3')).chats.load.some(m=>m.text==='iOS 本地聊天验证'),error:window.__lastError||''})") { value, error in
-                                XCTAssertNil(error)
-                                let data=value as? [String: Any]
-                                XCTAssertEqual(data?["sent"] as? Bool,true)
-                                XCTAssertEqual(data?["memory"] as? Bool,true)
-                                XCTAssertEqual(data?["saved"] as? Bool,true)
-                                XCTAssertEqual(data?["error"] as? String,"")
-                                done.fulfill()
-                            }
-                        }
-                    }
-                }
-            }
+        _ = try await controller.webView.evaluateJavaScript(script)
+        // Composer becomes visible once the opening lines finish; only then send.
+        _ = try await pollSnapshot(controller,
+            "({ready:document.getElementById('screen-chat')?.classList.contains('active')===true&&document.getElementById('composer')?.style.display!=='none',error:window.__lastError||''})") {
+            ($0["ready"] as? Bool) == true
         }
-        wait(for:[done],timeout:30)
+        _ = try await controller.webView.evaluateJavaScript("document.getElementById('input').value='iOS 本地聊天验证';document.getElementById('composer').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));Store.addMemories('load',['iOS 测试记忆']);IOSBridge.flush();")
+        let data = try await pollSnapshot(controller,
+            "({sent:Store.chat('load').some(m=>m.role==='user'&&m.text==='iOS 本地聊天验证'),memory:Store.memories('load').some(m=>m.t==='iOS 测试记忆'),saved:JSON.parse(localStorage.getItem('emptybox.daily.v3')).chats.load.some(m=>m.text==='iOS 本地聊天验证'),error:window.__lastError||''})") {
+            ($0["sent"] as? Bool) == true && ($0["memory"] as? Bool) == true && ($0["saved"] as? Bool) == true
+        }
+        XCTAssertEqual(data?["sent"] as? Bool,true)
+        XCTAssertEqual(data?["memory"] as? Bool,true)
+        XCTAssertEqual(data?["saved"] as? Bool,true)
+        XCTAssertEqual(data?["error"] as? String,"")
     }
+
 }

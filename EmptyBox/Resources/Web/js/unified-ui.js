@@ -198,7 +198,7 @@
     const c=v23Current();home.dataset.v23Char=c.id;
     const sprite=$('v23-sprite'),src='Companion/full/'+c.id+'_normal.webp';
     if(sprite.getAttribute('src')!==src){sprite.src=src;sprite.classList.remove('v23-swap');void sprite.offsetWidth;sprite.classList.add('v23-swap');}
-    sprite.alt=c.name+'立绘';
+    sprite.alt=''; // decorative home stage (aria-hidden); a named alt duplicates the scene/chat sprite labels
     $('v23-name').textContent=c.name;$('v23-line').textContent=c.line;
     $('v23-greeting').textContent=v23Greeting();
     const who=$('v23-drawer-who');if(who)who.textContent=c.name;

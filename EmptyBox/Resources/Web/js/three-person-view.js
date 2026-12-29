@@ -32,7 +32,7 @@
  const targetSelect=document.createElement('select');targetSelect.id='tp-target-select';targetSelect.setAttribute('aria-label','选择发言对象');for(const [id,name] of [['all','三个人'],['load','Load'],['zuo','左见'],['lin','林创']]){const option=document.createElement('option');option.value=id;option.textContent=name;targetSelect.append(option);}scene.querySelector('.tp-compose').prepend(targetSelect);
  document.body.appendChild(scene);
  const modal=document.createElement('dialog');modal.id='tp-panel';modal.setAttribute('aria-labelledby','tp-panel-title');modal.innerHTML='<header><h2 id="tp-panel-title"></h2><button id="tp-panel-close" aria-label="关闭面板">返回场景</button></header><div id="tp-panel-body"></div>';scene.appendChild(modal);
- let session=null,opened=false,opening=false,closing=false,lifecycle=0,backgroundSerial=0,displayed=null,previousScreen=null,draftTimer=null,lastFocus=null,mode='landscape',focusCharacter='load',backgroundName='樱花河岸小路',modeChanging=false,lastKeyboard=null,clockTimer=null,switchTimer=null;
+ let session=null,opened=false,opening=false,closing=false,closePromise=null,lifecycle=0,backgroundSerial=0,displayed=null,previousScreen=null,draftTimer=null,lastFocus=null,mode='landscape',focusCharacter='load',backgroundName='樱花河岸小路',modeChanging=false,lastKeyboard=null,clockTimer=null,switchTimer=null;
  function focusActor(cid){
   if(!S.CAST[cid])return;
   const changed=focusCharacter!==cid;focusCharacter=cid;
@@ -84,7 +84,10 @@
  function persistDraft(){if(!session)return;session.data.draft=$('tp-input').value;try{storage.save(session.data);}catch(error){notice(error.message);}}
  async function applyBackground(id,persist=true){const token=++backgroundSerial,item=await bg.get(id);const image=new Image();image.src=item.url;await image.decode();if(token!==backgroundSerial||!opened)return;const layer=$('tp-background');layer.style.opacity='0';await new Promise(resolve=>setTimeout(resolve,120));if(token!==backgroundSerial||!opened)return;if(persist)storage.background(id);layer.style.backgroundImage='url("'+item.url+'")';layer.style.opacity='1';backgroundName=item.name;clock();}
  async function open(requestedMode='landscape'){
-  if(opened||opening||closing)return;session=null;opening=true;const run=++lifecycle;lastKeyboard=null;mode=requestedMode==='portrait'?'portrait':'landscape';focusCharacter='load';appearanceMode();
+  // A re-entry tap during close must not be swallowed by the closing guard:
+  // wait for the in-flight close (orientation restore included), then open.
+  if(closePromise)await closePromise;
+  if(opened||opening)return;session=null;opening=true;const run=++lifecycle;lastKeyboard=null;mode=requestedMode==='portrait'?'portrait':'landscape';focusCharacter='load';appearanceMode();
   try{
    const data=storage.open();previousScreen=document.querySelector('.screen.active');previousScreen?.setAttribute('inert','');HomeCardVideos?.setCovered(true);UnifiedUI.stopSpeech();
    await ThreePersonActors.mount(scene);
@@ -97,11 +100,16 @@
    requestAnimationFrame(()=>requestAnimationFrame(()=>{if(opened)scene.classList.add('tp-ready');}));$('tp-portrait-status').focus({preventScroll:true});
   }catch(error){notice(error.message);IOSBridge.toast(error.message);await close(false);}finally{opening=false;}
  }
- async function close(end=true){
-  if(closing)return;closing=true;lifecycle++;ThreePersonActors.stop();
+ function close(end=true){
+  if(closePromise)return closePromise;
+  closing=true;
+  closePromise=(async()=>{
+  lifecycle++;ThreePersonActors.stop();
   clearTimeout(draftTimer);clearTimeout(switchTimer);scene.classList.remove('tp-ready','tp-switching');clearInterval(clockTimer);clockTimer=null;persistDraft();try{if(session){if(end)session.end();else session.pause('已离开场景');}}catch(error){IOSBridge.toast(error.message);}
   opened=false;opening=false;backgroundSerial++;if(modal.open)modal.close();document.activeElement?.blur();scene.hidden=true;ThreePersonActors.stop();nextLine.hidden=true;document.body.classList.remove('three-person-open');previousScreen?.removeAttribute('inert');
-  try{await request('scene.orientation',{active:false,scene:false});}catch(error){IOSBridge.toast('恢复竖屏失败：'+error.message);}HomeCardVideos?.setCovered(false);entry.focus({preventScroll:true});lastKeyboard=null;closing=false;
+  try{await request('scene.orientation',{active:false,scene:false});}catch(error){IOSBridge.toast('恢复竖屏失败：'+error.message);}HomeCardVideos?.setCovered(false);entry.focus({preventScroll:true});lastKeyboard=null;
+  })().finally(()=>{closing=false;closePromise=null;});
+  return closePromise;
  }
  function panel(title){session.pause('面板已打开 · 返回后点击继续');document.activeElement?.blur();lastFocus=document.activeElement;$('tp-panel-title').textContent=title;$('tp-panel-body').replaceChildren();if(!modal.open)modal.showModal();return $('tp-panel-body');}
  function closePanel(){S.cancel();modal.close();lastFocus?.focus?.({preventScroll:true});}

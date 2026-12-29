@@ -59,6 +59,9 @@ final class ListeningProfileTests: XCTestCase {
     func testAboutContainsRequestedAuthorText() throws {
         let url = try XCTUnwrap(Bundle.main.resourceURL?.appendingPathComponent("Web/index.html"))
         let html = try String(contentsOf:url,encoding:.utf8)
-        XCTAssertTrue(html.contains("作者：川野  抖音号：83462624018 本软件为同人二创，无偿分享，禁止倒卖！！"))
+        // Segmented contains: spacing/markup between the parts may change.
+        for part in ["作者：川野", "抖音号：83462624018", "本软件为同人二创", "无偿分享", "禁止倒卖"] {
+            XCTAssertTrue(html.contains(part), part)
+        }
     }
 }

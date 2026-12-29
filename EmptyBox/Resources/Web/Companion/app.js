@@ -2,6 +2,7 @@
 (() => {
   "use strict";
 
+  const UI_TEST = Boolean(window.__EMPTYBOX_UI_TEST__);
   const PROFILE_KEY = "eb_profile_v1";
   const CHAT_KEY = "eb_chats_v1";
   const META_KEY = "eb_meta_v1";
@@ -584,6 +585,7 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
   }
 
   async function maybeProactive(forceCharacter, force) {
+    if (UI_TEST) return;
     if (state.busy || state.proactiveBusy) return;
     if (!force && (!state.profile.proactive || !state.profile.apiKey)) return;
     if (force && !state.profile.apiKey) { toast("先在设置里填写模型 API Key，他才能主动找你。"); return; }
@@ -622,6 +624,7 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
   }
 
   function startProactiveLoop() {
+    if (UI_TEST) return; // no timed proactive/call/reminder/network work under UI tests
     clearInterval(state.proactiveTimer);
     state.proactiveTimer = setInterval(() => {
       if (document.visibilityState === "visible") {
@@ -640,6 +643,7 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
   }
 
   function startIdleMotion() {
+    if (UI_TEST) return;
     clearInterval(state.idleTimer);
     state.idleTimer = setInterval(() => {
       if ($("screen-chat").hidden || state.busy || $("sprite").classList.contains("talking")) return;
@@ -1348,6 +1352,7 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
   }
 
   function setAction(action) {
+    if (UI_TEST) return; // act-* transforms must not move the sprite mid-measurement
     const img = $("sprite");
     img.classList.remove("act-tilt", "act-lean", "act-close", "act-left", "act-right", "act-soft");
     const a = String(action || "").toLowerCase();
@@ -3589,16 +3594,18 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
     bind();
     applyChatBg();
     applySpriteMode();
-    syncLockConfig();
-    refreshUsage();
-    syncBackgroundConfig();
-    importBackgroundPending();
-    checkSpecialDays();
-    scheduleSpecialNotifications(false);
-    setTimeout(() => {
+    if (!UI_TEST) {
+      syncLockConfig();
+      refreshUsage();
       syncBackgroundConfig();
       importBackgroundPending();
-    }, 1600);
+      checkSpecialDays();
+      scheduleSpecialNotifications(false);
+      setTimeout(() => {
+        syncBackgroundConfig();
+        importBackgroundPending();
+      }, 1600);
+    }
     renderHome();
     if (!state.profile.name && !window.__UNIFIED_COMPANION_HOST__) {
       openModal(false);

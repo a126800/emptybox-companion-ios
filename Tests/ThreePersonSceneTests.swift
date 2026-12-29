@@ -112,6 +112,13 @@ final class ThreePersonSceneTests: XCTestCase {
         for _ in 0..<50 {if (try? await controller.webView.evaluateJavaScript("__mouthStart")) as? Bool == true {break};try await Task.sleep(nanoseconds:50_000_000)}
         let started=try await controller.webView.evaluateJavaScript("__mouthStart") as? Bool
         XCTAssertEqual(started,true,"Actual AVAudioPlayer start must drive the production scene speech callback")
+        // Wait until the talking tick has actually painted an open mouth.
+        var mouthOpen=false
+        for _ in 0..<50 {
+            if (try? await controller.webView.evaluateJavaScript("document.querySelector('#three-person-scene [data-character=load]').dataset.mouth")) as? String == "open" {mouthOpen=true;break}
+            try await Task.sleep(nanoseconds:50_000_000)
+        }
+        XCTAssertTrue(mouthOpen,"Talking must drive dataset.mouth to open")
         let glow=try await controller.webView.evaluateJavaScript("(()=>{const el=document.querySelector('#three-person-scene [data-character=load]'),p=getComputedStyle(el,'::before');return el.classList.contains('speaking')&&parseFloat(p.width)>30&&(p.animationName==='tp-speaking-arrival'||matchMedia('(prefers-reduced-motion:reduce)').matches);})()") as? Bool
         XCTAssertEqual(glow,true,"Only actual playback should light the transparent sprite outline")
         // Freeze the outline before comparing mouth pixels, so the pulse cannot produce a false positive.
@@ -119,17 +126,23 @@ final class ThreePersonSceneTests: XCTestCase {
         let data=try await controller.webView.evaluateJavaScript("(()=>{const m=document.querySelector('#three-person-scene [data-character=load] .tp-mouth'),r=m.getBoundingClientRect(),c=m.style.clipPath.match(/[0-9.]+/g).map(Number);return {width:r.width,height:r.height,x:r.x+r.width*c[3]/100-2,y:r.y+r.height*c[0]/100-2,cropWidth:r.width*(100-c[1]-c[3])/100+4,cropHeight:r.height*(100-c[0]-c[2])/100+4};})()") as? [String:Double]
         let metrics=try XCTUnwrap(data);XCTAssertGreaterThan(metrics["width"] ?? 0,30)
         let config=WKSnapshotConfiguration();config.rect=CGRect(x:metrics["x"]!,y:metrics["y"]!,width:metrics["cropWidth"]!,height:metrics["cropHeight"]!)
-        _ = try await controller.webView.evaluateJavaScript("document.querySelector('#three-person-scene [data-character=load] .tp-mouth').style.setProperty('opacity','0','important');void 0;")
+        _ = try await controller.webView.evaluateJavaScript("document.querySelector('#three-person-scene [data-character=load] .tp-mouth').style.setProperty('opacity','0','important');window.__mouthPainted=false;requestAnimationFrame(()=>requestAnimationFrame(()=>{window.__mouthPainted=true;}));void 0;")
+        for _ in 0..<50 {if (try? await controller.webView.evaluateJavaScript("window.__mouthPainted")) as? Bool == true {break};try await Task.sleep(nanoseconds:50_000_000)}
         let closedResult=try await controller.webView.takeSnapshot(configuration:config)
         let closed=try XCTUnwrap(closedResult)
-        _ = try await controller.webView.evaluateJavaScript("document.querySelector('#three-person-scene [data-character=load] .tp-mouth').style.setProperty('opacity','1','important');void 0;")
+        _ = try await controller.webView.evaluateJavaScript("document.querySelector('#three-person-scene [data-character=load] .tp-mouth').style.setProperty('opacity','1','important');window.__mouthPainted=false;requestAnimationFrame(()=>requestAnimationFrame(()=>{window.__mouthPainted=true;}));void 0;")
+        for _ in 0..<50 {if (try? await controller.webView.evaluateJavaScript("window.__mouthPainted")) as? Bool == true {break};try await Task.sleep(nanoseconds:50_000_000)}
         let openResult=try await controller.webView.takeSnapshot(configuration:config)
         let open=try XCTUnwrap(openResult)
         XCTAssertNotEqual(closed.pngData(),open.pngData(),"Native WKWebView must paint visibly different closed/open mouth pixels")
         for (name,image) in [("native-mouth-closed",closed),("native-mouth-open",open)] {let attachment=XCTAttachment(image:image);attachment.name=name;attachment.lifetime = .keepAlways;add(attachment)}
         _ = try await controller.webView.evaluateJavaScript("document.querySelector('#three-person-scene [data-character=load] .tp-mouth').style.removeProperty('opacity');ThreePersonServices.stopSpeech();ThreePersonActors.stop();void 0;")
-        try await Task.sleep(nanoseconds:100_000_000)
-        let finalMouth=try await controller.webView.evaluateJavaScript("document.querySelector('#three-person-scene [data-character=load]').dataset.mouth") as? String
+        var finalMouth:String?
+        for _ in 0..<50 {
+            finalMouth=try await controller.webView.evaluateJavaScript("document.querySelector('#three-person-scene [data-character=load]').dataset.mouth") as? String
+            if finalMouth == "closed" {break}
+            try await Task.sleep(nanoseconds:50_000_000)
+        }
         XCTAssertEqual(finalMouth,"closed")
     }
     func testSceneBackgroundsRejectInvalidIdentifiers() {

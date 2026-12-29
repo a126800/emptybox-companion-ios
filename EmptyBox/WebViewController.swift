@@ -220,7 +220,8 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     }
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         // Prevent automatic root-page panning; nested HTML panels remain scrollable.
-        if chatInputFocused && (abs(scrollView.contentOffset.y) > 0.5 || abs(scrollView.contentOffset.x) > 0.5) {
+        let sceneActive = (webView as? SceneWebView)?.sceneInputActive == true
+        if (chatInputFocused || sceneActive) && (abs(scrollView.contentOffset.y) > 0.5 || abs(scrollView.contentOffset.x) > 0.5) {
             scrollView.setContentOffset(.zero, animated: false)
         }
     }
