@@ -433,3 +433,85 @@ body.v23-companion.v23-speaking .incoming-call::after{content:"";position:absolu
 /* keyboard test robustness: mode button stays hittable, composer never squeezed out */
 body.v23-companion .chat-head .top-actions{flex:0 1 auto;min-width:0;max-width:46vw}
 body.v23-companion .composer textarea{min-width:72px}
+
+/* ===== v2.3.1 preview alignment (real-device feedback) ===== */
+/* Home: half-body sprite fully visible, never a giant cropped face */
+.v23-stage{align-items:flex-start;padding-top:calc(env(safe-area-inset-top) + 78px)}
+.v23-sprite{height:min(50dvh,500px);width:auto;max-width:92vw;object-fit:contain;object-position:center top;
+  -webkit-mask-image:linear-gradient(#000 88%,transparent 99%);mask-image:linear-gradient(#000 88%,transparent 99%)}
+.v23-glow{top:9%;width:min(76vw,400px)}
+.v23-home-bottom{padding-bottom:calc(env(safe-area-inset-bottom) + 84px);gap:10px;
+  background:linear-gradient(180deg,transparent,rgba(7,5,18,.72) 26%,rgba(7,5,18,.94))}
+.v23-who{display:contents}
+.v23-who-copy{order:1}
+.v23-main-actions{order:2}
+.v23-capsules{order:3}
+.v23-avatars{order:4;justify-content:center;gap:14px;padding-top:2px}
+.v23-who h2{font-size:34px}
+.v23-who p{font-size:14px;margin-top:4px}
+.v23-story-link{margin-top:2px}
+.v23-avatar{width:48px;height:48px}
+.v23-bgm-quick{max-width:40vw;padding:6px 11px;min-height:42px}
+.v23-brand h1{font-size:20px}
+@media(max-height:740px){.v23-sprite{height:min(44dvh,420px)}.v23-who h2{font-size:30px}}
+
+/* Private chat head: status line must not squeeze vertical */
+body.v23-companion .chat-head{align-items:center}
+body.v23-companion .v23-chat-who{min-width:96px}
+body.v23-companion .chat-head .muted{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:34vw;letter-spacing:0}
+body.v23-companion .chat-head .top-actions{max-width:44vw}
+
+/* Shura portrait: three people visible above a compact dialogue card */
+#three-person-scene[data-mode=portrait] .tp-cast{top:calc(env(safe-area-inset-top) + 64px);height:47dvh;bottom:auto}
+#three-person-scene[data-mode=portrait] .tp-character[data-stage-position=front]{transform:translateX(0) scale(.94)}
+#three-person-scene[data-mode=portrait] .tp-character[data-stage-position=back-left]{transform:translateX(-37%) scale(.62);opacity:.96}
+#three-person-scene[data-mode=portrait] .tp-character[data-stage-position=back-right]{transform:translateX(37%) scale(.62);opacity:.96}
+#three-person-scene #tp-background{filter:saturate(.85) brightness(.5)}
+#three-person-scene[data-mode=portrait] .tp-bottom{bottom:calc(var(--tp-height) - var(--tp-visible) + env(safe-area-inset-bottom) + 10px);gap:7px}
+#three-person-scene[data-mode=portrait] .tp-subtitle{height:auto;min-height:0;max-height:19dvh;padding:13px 16px 11px!important;gap:6px;
+  background:rgba(14,9,30,.78)!important;border-radius:22px!important}
+#three-person-scene #tp-line{font-size:15.5px;line-height:1.65}
+#three-person-scene #tp-targets button{min-height:38px;background:rgba(18,12,36,.72)}
+#three-person-scene #tp-input{background:rgba(14,9,30,.78)}
+#three-person-scene #tp-portrait-status{min-height:0;padding:0}
+@media(max-height:720px){#three-person-scene[data-mode=portrait] .tp-cast{height:42dvh}
+  #three-person-scene[data-mode=portrait] .tp-subtitle{max-height:17dvh}}
+
+/* Listen together: safe-area, compact pair, big vinyl first, NetEase below player */
+body.v23-listen .page{padding-top:calc(env(safe-area-inset-top) + 8px)}
+body.v23-listen .top,body.v23-listen .room-head{padding-left:76px}
+body.v23-listen .room.show{display:flex;flex-direction:column}
+body.v23-listen .room-head{order:1;padding:4px 0 2px}
+body.v23-listen .room-head h1{font-size:19px;font-weight:700}
+body.v23-listen .pair{order:2;padding:14px 0 0;gap:64px}
+body.v23-listen .headphone-svg{width:220px;height:112px}
+body.v23-listen .person{width:76px}
+body.v23-listen .person img,body.v23-listen .person .fallback{width:58px;height:58px}
+body.v23-listen .pair-caption{order:3;margin:4px 0 10px}
+body.v23-listen .now-card{order:4;padding:16px 16px 14px}
+body.v23-listen .music-source-tabs{order:5;margin-top:14px}
+body.v23-listen .playlist{order:6}
+body.v23-listen .netease-account{order:7;margin:14px 0 0;padding:14px 16px}
+body.v23-listen .listen-chat{order:8}
+body.v23-listen .visual{min-height:0;padding:2px 0 10px}
+body.v23-listen .vinyl{width:min(64vw,258px);height:min(64vw,258px)}
+body.v23-listen .vinyl img{width:54%;height:54%}
+body.v23-listen .bubble{max-width:100%;margin:0 auto 10px;text-align:center}
+body.v23-listen .song-title{font-size:20px;font-weight:700}
+body.v23-listen .controls{gap:22px;padding:10px 0 2px}
+body.v23-listen .controls .play{width:64px;height:64px}
+body.v23-listen .netease-account h2{font-size:15px;margin-bottom:5px}
+body.v23-listen .netease-account p{font-size:12px;line-height:1.6;margin:0 0 10px}
+body.v23-listen .netease-actions{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+body.v23-listen .netease-actions button{min-height:42px;padding:8px 4px;font-size:13px}
+body.v23-listen #neteaseStatus{margin:10px 0 0}
+body.v23-listen .gate{padding-top:2px}
+body.v23-listen .choice img{width:56px;height:56px}
+.v23-sprite{height:min(46dvh,470px)}
+body.v23-listen .status{order:9}
+body.v23-listen .page{overflow:visible}
+body.v23-listen .gate p{margin-bottom:12px}
+body.v23-listen .gate h2{font-size:25px}
+body.v23-listen .choice{padding:10px 12px}
+body.v23-listen .choice img{width:48px;height:48px}
+body.v23-listen .choices{gap:8px}

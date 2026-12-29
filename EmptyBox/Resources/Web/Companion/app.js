@@ -3103,9 +3103,11 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
     const opts = options || {};
     const character = CHARACTERS[opts.character] ? opts.character : state.current;
     if (callState.active || state.busy) return;
+    if (!state.profile.apiKey) state.profile = normalizeProfile(loadJSON(PROFILE_KEY, null) || state.profile);
     if (!state.profile.apiKey) {
-      toast("打电话需要先在设置里填写模型 API Key。");
-      openModal(true);
+      // Never bounce out of the companion page (openModal closes it to the
+      // home screen on iOS); stay in chat and tell the user where to fill it.
+      toast("打电话需要模型 API Key：回主页点设置，填好 Key 再打。");
       return;
     }
     listenSend("listen-pause");
@@ -3142,7 +3144,7 @@ ${!customPersona && character === "load" && NEW_BETA ? LOAD_DEEP_PERSONA : ""}
       },1000);
       $("callQuality").textContent="角色语音对话";callSetStatus("点击说话，结束后点说完了");
       if(opts.opening){callAddLine(opts.opening,'assistant');await callSpeak(character,opts.opening);}
-    }catch(error){callSetStatus(error.message);toast(error.message);setTimeout(hangupCall,3500);}
+    }catch(error){callSetStatus(error.message+'（通话未挂断，可点挂断返回）');toast(error.message);}
   }
 
   function hangupCall() {
