@@ -32,7 +32,7 @@
   const legacy=raw.get.call(localStorage,KEY);if(legacy!==null){try{const parsed=JSON.parse(legacy);if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))throw Error('invalid');}catch(_){blocked=true;report('旧存档格式损坏，已保留原文件并停止覆盖。');throw Error('旧存档无法解析');}value=legacy;try{write(legacy);}catch(error){report(error.message);}}return legacy;
  }
  function write(next){
-  next=String(next);if(next===committed&&!inFlight&&deferred===null)return;
+  next=String(next);if(next===committed&&!inFlight&&deferred===null){if(lastError){lastError='';banner();}return;}
   // Defer before refresh(): refresh reads via prompt, which WebKit forbids
   // while unloading, and suspending is set from beforeunload onwards.
   if(suspending||inFlight){value=next;deferred=next;pump();return;}
